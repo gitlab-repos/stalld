@@ -15,25 +15,19 @@
 #define COMM_SIZE		15
 /* informnation about running tasks on a cpu */
 struct task_info {
-       int pid;
-       int prio;
-       int ctxsw;
-       time_t since;
-       char comm[COMM_SIZE+1];
+	struct task_info *next;
+	int pid;
+	int prio;
+	int ctxsw;
+	int boosted;
+	time_t since;
+	char comm[COMM_SIZE+1];
 };
 
 /* information about cpus */
 struct cpu_info {
-       int id;
-       int nr_running;
-       int nr_rt_running;
-       int ctxsw;
        int nr_waiting_tasks;
-       int thread_running;
        struct task_info *starving;
-       pthread_t thread;
-       char *buffer;
-       int buffer_size;
 };
 
 #ifdef __x86_64__
