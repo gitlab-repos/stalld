@@ -654,25 +654,29 @@ void timestamp(struct timespec *t)
 		warn("timestamp failed: %s\n", strerror(errno));
 }
 
-static unsigned long long subts(struct timespec *start, struct timespec *end)
+static unsigned long subts(struct timespec *start, struct timespec *end)
 {
-	unsigned long long sll = (start->tv_sec * NSEC_PER_SEC) + start->tv_nsec;
-	unsigned long long ell = (end->tv_sec * NSEC_PER_SEC) + end->tv_nsec;
-	return ell - sll;
+	unsigned long sll = (start->tv_sec * NSEC_PER_SEC) + start->tv_nsec;
+	unsigned long ell = (end->tv_sec * NSEC_PER_SEC) + end->tv_nsec;
+	return (ell - sll);
 }
 
-static unsigned long long ns2us(unsigned long long nsval)
+static unsigned long ns2us(unsigned long nsval)
 {
 	return nsval / 1000;
 }
 
 void show_timing(struct timespec *start, struct timespec *parse,
-		 struct timespec *check, struct timespec *boost,
-		 struct timespec *end)
+		 struct timespec *check, struct timespec *boost)
 {
-	printf("parsing: %llu us; ", ns2us(subts(start, parse)));
-	printf("stall check: %llu us; ", ns2us(subts(parse, check)));
-	printf("boosting: %llu us; ", ns2us(subts(check, boost)));
-	printf("total: %llu us\n", ns2us(subts(start, end)));
+	if (start != NULL && parse != NULL)
+		printf("parsing: %lu us; ", ns2us(subts(start, parse)));
+	if (parse != NULL && check!= NULL)
+		printf("stall check: %lu us; ", ns2us(subts(parse, check)));
+	if (check != NULL && boost != NULL)
+		printf("boosting: %lu us; ", ns2us(subts(check, boost)));
+	if (start != NULL && boost != NULL)
+		printf("total: %lu us", ns2us(subts(start, boost)));
+	printf("\n");
 }
 	       
