@@ -104,14 +104,6 @@ struct timespec check_time;
 struct timespec boost_time;
 struct timespec end_time;
 
-void timestamp(struct timespec *t)
-{
-	int ret = clock_gettime(CLOCK_MONOTONIC, t);
-
-	if (ret == -1)
-		warn("timestamp failed: %s\n", strerror(errno));
-}
-
 /*
  * check the boosting list for threads that have
  * completed their boost cycle. Any that are done
@@ -176,10 +168,10 @@ void init_buffers(void)
  */
 void wait_for_next_period (void)
 {
-//	sched_yield();
+	sched_yield();
 
 	// FIXME! This is for initial debugging only!
-	sleep(5);
+//	sleep(5);
 }
 
 /*
@@ -194,9 +186,9 @@ void set_work_policy(void)
 
 	attr.size = sizeof(struct sched_attr);
 	attr.sched_policy = SCHED_DEADLINE;
-	attr.sched_period = 1000000000;
+	attr.sched_period = NSEC_PER_SEC;
 	attr.sched_deadline = attr.sched_period;
-	attr.sched_runtime = 20000;
+	attr.sched_runtime = attr.sched_period / 4;
 
 	retval = sched_setattr(0, &attr, 0);
 	if (retval < 0)
@@ -211,6 +203,9 @@ void check_for_stall(void)
 
 int main(int argc, char **argv)
 {
+	/*
+	 * handle the command line arguments
+	 */
 	parse_args(argc, argv);
 
 	/* 
@@ -255,13 +250,13 @@ int main(int argc, char **argv)
 	 * work loop
 	 */
 	while (running) {
-		timestamp(&start_time);
 		/* 
 		 * if the get update fails then
 		 * skip the checks and just yield to
 		 * the next period
 		 */
 		
+		timestamp(&start_time);
 		if (get_update()) {
 			timestamp(&parsing_time);
 			/* 
@@ -277,13 +272,11 @@ int main(int argc, char **argv)
 			check_boost_complete();
 			timestamp(&boost_time);
 		}
-		else
-			info("no waiting threads\n");
 		timestamp(&end_time);
 
 		/* display time vals */
 		if (config_verbose)
-			update_stats(&start_time, &parsing_time, &check_time, &boost_time, &end_time);
+			show_timing(&start_time, &parsing_time, &check_time, &boost_time, &end_time);
 		/*
 		 * yield for the next period
 		 */

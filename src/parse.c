@@ -390,7 +390,6 @@ int get_update(void)
 	char *next_cpu_block;
 	boolean more_cpus = true;
 
-	info("get_update: getting thread status\n");
 	/* ensure the updating array is zeroed */
 	memset(updating, 0, sizeof(struct task_info *) * config_nr_cpus);
 	
@@ -417,7 +416,7 @@ int get_update(void)
 	}
 
 	/* loop through the buffer, processing each cpu block listed */
-	while (more_cpus) {
+	while (more_cpus && running) {
 	
 		start = next_cpu_block + strlen("cpu#");
 		
@@ -460,7 +459,7 @@ int get_update(void)
 		 */
 		waiting_threads += parse_tasks(cpu, start);
 	}
-	info("get_update: returning with %d threads waiting\n", waiting_threads);
+	info("get_update: %d threads waiting\n", waiting_threads);
 	
 	return waiting_threads;
 }

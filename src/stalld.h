@@ -21,8 +21,10 @@ typedef enum {
 } task_format_t;
 
 
-#define BUFFER_SIZE		(100*1024)
+#define BUFFER_SIZE		(400*1024)
 #define MAX_WAITING_PIDS	30
+#define NSEC_PER_SEC 		1000000000
+#define MSEC_PER_SEC		1000000
 
 #ifdef __x86_64__
 # define __NR_sched_setattr 314
@@ -96,11 +98,13 @@ void die(const char *fmt, ...);
 void warn(const char *fmt, ...);
 void info(const char *fmt, ...);
 void log_msg(const char *fmt, ...);
+void timestamp(struct timespec *t);
+
 
 long get_long_from_str(char *start);
-void update_stats(struct timespec *start, struct timespec *parse,
-		  struct timespec *check, struct timespec *boost,
-		  struct timespec *end);
+void show_timing(struct timespec *start, struct timespec *parse,
+		 struct timespec *check, struct timespec *boost,
+		 struct timespec *end);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);

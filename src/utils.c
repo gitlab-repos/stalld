@@ -646,23 +646,33 @@ int parse_args(int argc, char **argv)
 	return(0);
 }
 
-#define NSEC_PER_SEC 1000000000
-
-unsigned long long subts(struct timespec *start, struct timespec *end)
+void timestamp(struct timespec *t)
 {
-	unsigned long long s = (start->tv_sec * NSEC_PER_SEC) + start->tv_nsec;
-	unsigned long long e = (end->tv_sec * NSEC_PER_SEC) + end->tv_nsec;
-	return e - s;
+	int ret = clock_gettime(CLOCK_MONOTONIC, t);
+
+	if (ret == -1)
+		warn("timestamp failed: %s\n", strerror(errno));
 }
 
-void update_stats(struct timespec *start, struct timespec *parse,
-		  struct timespec *check, struct timespec *boost,
-		  struct timespec *end)
+static unsigned long long subts(struct timespec *start, struct timespec *end)
 {
-	// update/parse time
-	printf("parsing: %llu ns; ", subts(start, parse));
-	printf("stall check: %llu ns; ", subts(parse, check));
-	printf("boosting: %llu ns; ", subts(check, boost));
-	printf("total: %llu ns\n", subts(start, end));
+	unsigned long long sll = (start->tv_sec * NSEC_PER_SEC) + start->tv_nsec;
+	unsigned long long ell = (end->tv_sec * NSEC_PER_SEC) + end->tv_nsec;
+	return ell - sll;
+}
+
+static unsigned long long ns2us(unsigned long long nsval)
+{
+	return nsval / 1000;
+}
+
+void show_timing(struct timespec *start, struct timespec *parse,
+		 struct timespec *check, struct timespec *boost,
+		 struct timespec *end)
+{
+	printf("parsing: %llu us; ", ns2us(subts(start, parse)));
+	printf("stall check: %llu us; ", ns2us(subts(parse, check)));
+	printf("boosting: %llu us; ", ns2us(subts(check, boost)));
+	printf("total: %llu us\n", ns2us(subts(start, end)));
 }
 	       
