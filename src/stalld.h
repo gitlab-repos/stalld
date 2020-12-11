@@ -9,26 +9,20 @@
 #ifndef __STALLD_H__
 #define __STALLD_H__
 
+typedef enum {
+	false = 0,
+	true,
+} boolean;
+
+typedef enum {
+	UNKNOWN_TASK_FORMAT = 0,
+	OLD_TASK_FORMAT, 
+	NEW_TASK_FORMAT,
+} task_format_t;
+
+
 #define BUFFER_SIZE		(100*1024)
 #define MAX_WAITING_PIDS	30
-
-#define COMM_SIZE		15
-/* informnation about running tasks on a cpu */
-struct task_info {
-	struct task_info *next;
-	int pid;
-	int prio;
-	int ctxsw;
-	int boosted;
-	time_t since;
-	char comm[COMM_SIZE+1];
-};
-
-/* information about cpus */
-struct cpu_info {
-       int nr_waiting_tasks;
-       struct task_info *starving;
-};
 
 #ifdef __x86_64__
 # define __NR_sched_setattr 314
@@ -72,6 +66,19 @@ static inline int sched_getattr(pid_t pid, struct sched_attr *attr,
        return syscall (__NR_sched_getattr, pid , attr, size, flags);
 }
 
+#define COMM_SIZE		15
+
+/* information about running tasks on a cpu */
+struct task_info {
+	struct task_info *next;
+	int pid;
+	int prio;
+	int ctxsw;
+	time_t since;
+	struct sched_attr attr;
+	char comm[COMM_SIZE+1];
+};
+
 #define NS_PER_SEC 1000000000
 static inline void normalize_timespec(struct timespec *ts)
 {
@@ -91,9 +98,9 @@ void info(const char *fmt, ...);
 void log_msg(const char *fmt, ...);
 
 long get_long_from_str(char *start);
-long get_long_after_colon(char *start);
-long get_variable_long_value(char *buffer, const char *variable);
-
+void update_stats(struct timespec *start, struct timespec *parse,
+		  struct timespec *check, struct timespec *boost,
+		  struct timespec *end);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);
@@ -102,6 +109,15 @@ int should_monitor(int cpu);
 void usage(const char *fmt, ...);
 void write_pidfile(void);
 int parse_args(int argc, char **argv);
+void init_parser_buffers(void);
+task_format_t detect_task_format(void);
+int get_update(void);
+
+struct task_info *alloc_task(void);
+void free_task(struct task_info *t);
+int boost_task(struct task_info *task);
+void add_to_task_list(struct task_info **list, int cpu, struct task_info *task);
+void restore_policy(struct task_info *task);
 
 /*
  * shared variables 
@@ -113,6 +129,8 @@ extern int config_write_kmesg;
 extern int config_log_syslog;
 extern int config_log_only;
 extern int config_foreground;
+extern int config_nr_cpus;
+extern task_format_t config_task_format;
 extern unsigned long config_dl_period;
 extern unsigned long config_dl_runtime;
 extern unsigned long config_fifo_priority;
@@ -123,4 +141,8 @@ extern long config_aggressive;
 extern int config_monitor_all_cpus;
 extern char *config_monitored_cpus;
 extern char pidfile[];
+extern struct task_info **boosting;
+extern struct task_info **watching;
+extern struct task_info **updating;
+
 #endif /* __STALLD_H__ */

@@ -22,111 +22,17 @@
 
 #include "stalld.h"
 
-/*
-* read the contents of /proc/sched_debug into
- * the input buffer
- */
-int read_sched_debug(char *buffer, int size)
+#define TASK_MARKER	"runnable tasks:"
+
+static char *sched_debug_buffer = NULL;
+static int sched_debug_buffer_sz = 0;
+
+void init_parser_buffers(void)
 {
-	int position = 0;
-	int retval;
-	int fd;
-
-	fd = open("/proc/sched_debug", O_RDONLY);
-
-	if (!fd)
-		goto out_error;
-
-	do {
-		retval = read(fd, &buffer[position], size - position);
-		if (retval < 0)
-			goto out_close_fd;
-
-		position += retval;
-
-	} while (retval > 0 && position < size);
-
-	buffer[position-1] = '\0';
-
-	if (position + 100 > config_buffer_size) {
-		config_buffer_size = config_buffer_size * 2;
-		log_msg("sched_debug is getting larger, increasing the buffer to %d\n", config_buffer_size);
-	}
-
-	close(fd);
-
-	return position;
-
-out_close_fd:
-	close(fd);
-
-out_error:
-	return 0;
-}
-
-/*
- * find the start of a cpu information block in the
- * input buffer
- */
-char *get_cpu_info_start(char *buffer, int cpu)
-{
-	/* 'cpu#9999,\0' */
-	char cpu_header[10];
-
-	sprintf(cpu_header, "cpu#%d,", cpu);
-
-	return strstr(buffer, cpu_header);
-}
-
-char *get_next_cpu_info_start(char *start)
-{
-	const char *next_cpu = "cpu#";
-
-	/* Skipp the current cpu definition */
-	start += 10;
-
-	return strstr(start, next_cpu);
-}
-
-char *alloc_and_fill_cpu_buffer(int cpu, char *sched_dbg, int sched_dbg_size)
-{
-	char *next_cpu_start;
-	char *cpu_buffer;
-	char *cpu_start;
-	int size = 0;
-
-	cpu_start = get_cpu_info_start(sched_dbg, cpu);
-
-	/*
-	 * The CPU might be offline.
-	 */
-	if (!cpu_start)
-		return NULL;
-
-	next_cpu_start = get_next_cpu_info_start(cpu_start);
-
-	/*
-	 * If it did not find the next CPU, it should be the
-	 * end of the file.
-	 */
-	if (!next_cpu_start)
-		next_cpu_start = sched_dbg + sched_dbg_size;
-
-	size = next_cpu_start - cpu_start;
-
-	if (size <= 0)
-		return NULL;
-
-	cpu_buffer = malloc(size);
-
-	if (!cpu_buffer)
-		return NULL;
-
-	strncpy(cpu_buffer, cpu_start, size);
-
-	cpu_buffer[size-1] = '\0';
-
-	return cpu_buffer;
+	sched_debug_buffer = malloc(BUFFER_SIZE);
+	if (sched_debug_buffer == NULL)
+		die("cannot allocate initial parser buffer\n");
+	sched_debug_buffer_sz = BUFFER_SIZE;
 }
 
 /*
@@ -153,147 +59,100 @@ static inline char *nextline(char *str)
 	return ptr ? ptr+1 : NULL;
 }
 
-#define OLD_TASK_FORMAT  1
-#define NEW_TASK_FORMAT  2
-#define TASK_MARKER	"runnable tasks:"
-
-/*
- * read /proc/sched_debug and figure out if it's old or new format
- * done once so if we fail just exit the program
- */
-int detect_task_format(void)
-{
-	char *buffer = malloc(BUFFER_SIZE);
-	char *ptr = buffer;
-	int retval = -1;
-	int status;
-
-	if (buffer == NULL)
-		die("detect_task_format: unable to allocate %d bytes to read /proc/sched_debug");
-
-	status = read_sched_debug(buffer, BUFFER_SIZE);
-	if (status && status <= BUFFER_SIZE)
-		warn("detect_task_format: sched_debug size greater than %d bytes didn't get full read\n", BUFFER_SIZE);
-
-	ptr = strstr(buffer, TASK_MARKER);
-	if (ptr == NULL) {
-		fprintf(stderr, "unable to find 'runnable tasks' in buffer, invalid input\n");
-		exit(-1);
-	}
-	ptr += strlen(TASK_MARKER) + 1;
-	ptr = skipspaces(ptr);
-	if (strncmp(ptr, "task", 4) == 0) {
-		retval = OLD_TASK_FORMAT;
-		log_msg("detected old task format\n");
-	}
-	else if (strncmp(ptr, "S", 1) == 0) {
-		retval = NEW_TASK_FORMAT;
-		log_msg("detected new task format\n");
-	}
-	free(buffer);
-	return retval;
-}
-
-
 /*
  * Example:
  * ' S           task   PID         tree-key  switches  prio     wait-time             sum-exec        sum-sleep'
  * '-----------------------------------------------------------------------------------------------------------'
  * ' I         rcu_gp     3        13.973264         2   100         0.000000         0.004469         0.000000 0 0 /
  */
-int parse_new_task_format(char *buffer, struct task_info *task_info, int nr_entries)
+static char *parse_new_task(char *buffer, struct task_info **t)
 {
 	struct task_info *task;
 	char *start = buffer;
-	int tasks = 0;
-	int comm_size;
 	char *end;
+	int comm_size;
+	
+	start = skipspaces(start);
+	if (*start == '\0') {
+		*t = NULL;
+		return NULL;
+	}
+	/*
+	 * if this isn't a runnable task, skip to the
+	 * end of the line and return NULL as task
+	 */
+	if (start[0] != 'R') {
+		*t = NULL;
+		return nextline(start);
+	}		
+	
+	task = malloc(sizeof(struct task_info));
+	if (task == NULL) {
+		warn("failed to allocate memory for task structure");
+		*t = NULL;
+		return nextline(start);
+	}
+	memset(task, 0, sizeof(struct task_info));
 
 	/*
-	 * if we have less than two tasks on the cpu
-	 * there is no possibility of a stall
+	 * Skip '\n R'
 	 */
-	if (nr_entries < 2)
-		return 0;
-
-	while (tasks < nr_entries) {
-		task = &task_info[tasks];
-
-		/*
-		 * only care about tasks in the Runnable state
-		 * Note: the actual scheduled task will show up as
-		 * "\n>R" so we will skip it.
-		 *
-		 */
-		start = strstr(start, "\n R");
-
-		/*
-		 * if no match then there are no more Runnable tasks
-		 */
-		if (!start)
-			break;
-
-		/*
-		 * Skip '\n R'
-		 */
-		start = &start[3];
-
-		/*
-		 * skip the spaces.
-		 */
-		start = skipspaces(start);
-
-		/*
-		 * find the end of the string
-		 */
-		end = skipchars(start);
-
-		comm_size = end - start;
-
-		if (comm_size > COMM_SIZE) {
-			warn("comm_size is too large: %d\n", comm_size);
-			comm_size = COMM_SIZE;
-		}
-
-		strncpy(task->comm, start, comm_size);
-
-		task->comm[comm_size] = '\0';
-
-		/*
-		 * go to the end of the task comm
-		 */
-		start=end;
-
-		task->pid = strtol(start, &end, 10);
-
-		/*
-		 * go to the end of the pid
-		 */
-		start=end;
-
-		/*
-		 * skip the tree-key
-		 */
-		start = skipspaces(start);
-		start = skipchars(start);
-
-		task->ctxsw = strtol(start, &end, 10);
-
-		start = end;
-
-		task->prio = strtol(start, &end, 10);
-
-		task->since = time(NULL);
-
-		/*
-		 * go to the end and try to find the next occurence.
-		 */
-		start = end;
-
-		tasks++;
+	start = &start[3];
+	
+	/*
+	 * skip the spaces.
+	 */
+	start = skipspaces(start);
+	
+	/*
+	 * find the end of the string
+	 */
+	end = skipchars(start);
+	
+	comm_size = end - start;
+	
+	if (comm_size > COMM_SIZE) {
+		warn("comm_size is too large: %d\n", comm_size);
+		comm_size = COMM_SIZE;
 	}
-
-	return tasks;
+	
+	strncpy(task->comm, start, comm_size);
+	
+	task->comm[comm_size] = '\0';
+	
+	/*
+	 * go to the end of the task comm
+	 */
+	start=end;
+	
+	task->pid = strtol(start, &end, 10);
+	
+	/*
+	 * go to the end of the pid
+	 */
+	start=end;
+	
+	/*
+	 * skip the tree-key
+	 */
+	start = skipspaces(start);
+	start = skipchars(start);
+	
+	task->ctxsw = strtol(start, &end, 10);
+	
+	start = end;
+	
+	task->prio = strtol(start, &end, 10);
+	
+	task->since = time(NULL);
+	
+	/*
+	 * go to the end and try to find the next occurence.
+	 */
+	start = end;
+	
+	*t = task;
+	return start;
 }
 
 /*
@@ -301,14 +160,15 @@ int parse_new_task_format(char *buffer, struct task_info *task_info, int nr_entr
  * to pick up the pid and then open /proc/<pid>/stat to get the process state.
  */
 
-static int is_runnable(int pid)
+static boolean is_runnable(int pid)
 {
-	int fd, retval, runnable = 0;
+	int fd, retval;
+	boolean runnable = false;
 	char stat_path[128], stat[512];
 	char *ptr;
 
 	if (pid == 0)
-		return 0;
+		return false;
 	retval = snprintf(stat_path, sizeof(stat_path), "/proc/%d/stat", pid);
 	if (retval < 0 || retval > sizeof(stat_path)) {
 		warn("stat path for task %d too long\n", pid);
@@ -340,7 +200,7 @@ static int is_runnable(int pid)
 
 	switch(*ptr) {
 	case 'R':
-		runnable = 1;
+		runnable = true;
 		break;
 	case 'S':
 	case 'D':
@@ -358,244 +218,281 @@ out_error:
 	return runnable;
 }
 
-static int count_task_lines(char *buffer)
-{
-	char *ptr;
-	int len = strlen(buffer);
-	int lines = 0;
-
-	/* find the runnable tasks: header */
-	ptr = strstr(buffer, TASK_MARKER);
-	if (ptr == NULL)
-		return 0;
-
-	/* skip to the end of the dashed line separator */
-	ptr = strstr(ptr, "-\n");
-	if (ptr == NULL)
-		return 0;
-
-	ptr += 2;
-	while(*ptr && ptr < (buffer+len)) {
-		lines++;
-		ptr = strchr(ptr, '\n');
-		if (ptr == NULL)
-			break;
-		ptr++;
-	}
-	return lines;
-}
-
 /*
  * Example (old format):
  * '            task   PID         tree-key  switches  prio     wait-time             sum-exec        sum-sleep
  * ' ----------------------------------------------------------------------------------------------------------
  * '     watchdog/35   296       -11.731402      4081     0         0.000000        44.052473         0.000000 /
  */
-int parse_old_task_format(char *buffer, struct task_info *task_info, int nr_entries)
+static char *parse_old_task(char *buffer, struct task_info **t)
+{
+	struct task_info *task;
+	char *start = buffer;
+	char comm[COMM_SIZE+1];
+	int pid, ctxsw, prio;
+	int comm_size;
+	char *end;
+
+	/*
+	 * pick up the comm field
+	 */
+	start = skipspaces(start);
+	if (*start == '\0') {
+		*t = NULL;
+		return NULL;
+	}
+	end = skipchars(start);
+	comm_size = end - start;
+	if (comm_size > COMM_SIZE) {
+		warn("comm_size is too large: %d\n", comm_size);
+		comm_size = COMM_SIZE;
+	}
+	strncpy(comm, start, comm_size);
+	comm[comm_size] = 0;
+	
+	/*
+	 * go to the end of the task comm
+	 */
+	start=end;
+	/*
+	 * now pick up the pid
+	 */
+	pid = strtol(start, &end, 10);
+	/*
+	 * if this pid isn't runnable then
+	 * skip all the rest, move to the 
+	 * end of the line and return
+	 */
+	if (!is_runnable(pid)) {
+		*t = NULL;
+		return nextline(start);
+	}
+
+	/*
+	 * go to the end of the pid
+	 */
+	start=end;
+	/*
+	 * skip the tree-key
+	 */
+	start = skipspaces(start);
+	start = skipchars(start);
+	/*
+	 * pick up the context switch count
+	 */
+	ctxsw = strtol(start, &end, 10);
+	start = end;
+	/*
+	 * get the priority
+	 */
+	prio = strtol(start, &end, 10);
+	task = malloc(sizeof(struct task_info));
+	if (task == NULL) {
+		warn("failed to allocate memory for task structure");
+		*t = NULL;
+		return nextline(start);
+	}
+	memset(task, 0, sizeof(struct task_info));
+	strncpy(task->comm, comm, comm_size);
+	task->comm[comm_size] = 0;
+	task->pid = pid;
+	task->ctxsw = ctxsw;
+	task->prio = prio;
+	task->since = time(NULL);
+	*t = task;
+	return start;
+}
+
+/*
+ * loop through task block in debug info
+ * looking for runnable-but-not-running tasks
+ */
+static int parse_tasks(int cpu, char *buffer)
 {
 	struct task_info *task;
 	char *start = buffer;
 	int waiting_tasks = 0;
-	int comm_size;
-	char *end;
-	char *buffer_end = start+strlen(buffer);
 
-	start = strstr(start, TASK_MARKER);
-	start = strstr(start, "-\n");
-	start++;
-
-	/*
-	 * we can't short-circuit using nr_entries, we have to scan the
-	 * entire list of processes that is on this cpu
-	 */
-	while (*start && start < buffer_end) {
-		int pid, ctxsw, prio;
-		char comm[COMM_SIZE+1];
-		task = &task_info[waiting_tasks];
-		/*
-		 * only care about tasks that are not R (running on a CPU).
-		 */
-		if (start[0] == 'R') {
-			/*
-			 * Go to the end of the line and ignore this
-			 * task.
-			 */
-			start = strchr(start, '\n');
-			start++;
-			continue;
-		}
-		/*
-		 * pick up the comm field
-		 */
-		start = skipspaces(start);
-		end = skipchars(start);
-		comm_size = end - start;
-		if (comm_size > COMM_SIZE) {
-			warn("comm_size is too large: %d\n", comm_size);
-			comm_size = COMM_SIZE;
-		}
-		strncpy(comm, start, comm_size);
-		comm[comm_size] = 0;
-		/*
-		 * go to the end of the task comm
-		 */
-		start=end;
-		/*
-		 * now pick up the pid
-		 */
-		pid = strtol(start, &end, 10);
-		/*
-		 * go to the end of the pid
-		 */
-		start=end;
-		/*
-		 * skip the tree-key
-		 */
-		start = skipspaces(start);
-		start = skipchars(start);
-		/*
-		 * pick up the context switch count
-		 */
-		ctxsw = strtol(start, &end, 10);
-		start = end;
-		/*
-		 * get the priority
-		 */
-		prio = strtol(start, &end, 10);
-		if (is_runnable(pid)) {
-			strncpy(task->comm, comm, comm_size);
-			task->comm[comm_size] = 0;
-			task->pid = pid;
-			task->ctxsw = ctxsw;
-			task->prio = prio;
-			task->since = time(NULL);
+	while(start) {
+		task = NULL;
+		if (config_task_format == NEW_TASK_FORMAT)
+			start = parse_new_task(start, &task);
+		else
+			start = parse_old_task(start, &task);
+		if (task) {
+			add_to_task_list(updating, cpu, task);
 			waiting_tasks++;
 		}
-		if ((start = nextline(start)) == NULL)
-			break;
-		if (waiting_tasks >= nr_entries) {
-			break;
-		}
 	}
-
 	return waiting_tasks;
 }
 
 
-int fill_waiting_task(char *buffer, struct cpu_info *cpu_info, int nr_entries)
+static int read_sched_debug(void)
 {
-	int nr_waiting = -1;
-	int lines;
-
-	switch (config_task_format) {
-	case NEW_TASK_FORMAT:
-		cpu_info->starving = malloc(sizeof(struct task_info) * cpu_info->nr_running);
-		if (cpu_info->starving == NULL) {
-			warn("fill_waiting_task: failed to malloc %d task_info structs", cpu_info->nr_running);
-			return 0;
-		}
-		nr_waiting = parse_new_task_format(buffer, cpu_info->starving, nr_entries);
-		break;
-	case OLD_TASK_FORMAT:
-		/* count the number of tasks listed */
-		lines = count_task_lines(buffer);
-		if (lines <= 0)
-			return 0;
-		cpu_info->starving = malloc(sizeof(struct task_info) * lines);
-		nr_waiting = parse_old_task_format(buffer, cpu_info->starving, nr_entries);
-		break;
-	default:
-		die("fill_waiting_task: invalid value for config_task_format: %d\n", config_task_format);
-	}
-	return nr_waiting;
-}
-
-void print_waiting_tasks(struct cpu_info *cpu_info)
-{
-	struct task_info *task;
-	time_t now = time(NULL);
-	int i;
-
-	printf("CPU %d has %d waiting tasks\n", cpu_info->id, cpu_info->nr_waiting_tasks);
-	if (!cpu_info->nr_waiting_tasks)
-		return;
-
-	for (i = 0; i < cpu_info->nr_waiting_tasks; i++) {
-		task = &cpu_info->starving[i];
-
-		printf("%15s %9d %9d %9d %9ld\n", task->comm, task->pid, task->prio, task->ctxsw, (now - task->since));
-	}
-
-	return;
-
-}
-
-void merge_taks_info(struct task_info *old_tasks, int nr_old, struct task_info *new_tasks, int nr_new)
-{
-	struct task_info *old_task;
-	struct task_info *new_task;
-	int i;
-	int j;
-
-	for (i = 0; i < nr_old; i++) {
-		old_task = &old_tasks[i];
-
-		for (j = 0; j < nr_new; j++) {
-			new_task = &new_tasks[j];
-
-			if (old_task->pid == new_task->pid) {
-				if (old_task->ctxsw == new_task->ctxsw)
-					new_task->since = old_task->since;
-
-				break;
-			}
-		}
-	}
-}
-
-int parse_cpu_info(struct cpu_info *cpu_info, char *buffer, int buffer_size)
-{
-
-	struct task_info *old_tasks = cpu_info->starving;
-	int nr_old_tasks = cpu_info->nr_waiting_tasks;
-	long nr_running, nr_rt_running;
-	int cpu = cpu_info->id;
-	char *cpu_buffer;
-	int retval = 0;
-
-	cpu_buffer = alloc_and_fill_cpu_buffer(cpu, buffer, buffer_size);
+	int position = 0;
+	int retval;
+	int fd;
 	/*
-	 * It is not necessarily a problem, the CPU might be offline. Cleanup
-	 * and leave.
+	 * read the current state of threads in the system
 	 */
-	if (!cpu_buffer) {
-		if (old_tasks)
-			free(old_tasks);
-		cpu_info->nr_waiting_tasks = 0;
-		cpu_info->nr_running = 0;
-		cpu_info->nr_rt_running = 0;
-		cpu_info->starving = 0;
-		goto out;
+
+	fd = open("/proc/sched_debug", O_RDONLY);
+
+	if (!fd) {
+		warn("error opening /proc/sched_debug: %s\n", strerror(errno));
+		return -1;
 	}
+		
 
-	nr_running = get_variable_long_value(cpu_buffer, ".nr_running");
-	nr_rt_running = get_variable_long_value(cpu_buffer, ".rt_nr_running");
+	do {
+		retval = read(fd, &sched_debug_buffer[position], sched_debug_buffer_sz - position);
+		if (retval < 0) {
+			warn("read_sched_debug: error reading /proc/sched_debug: %s\n", strerror(errno));
+			goto out_close_fd;
+		}
 
-	if ((nr_running == -1) || (nr_rt_running == -1)) {
-		retval = -EINVAL;
-		goto out_free;
-	}
+		position += retval;
 
-	cpu_info->nr_running = nr_running;
-	cpu_info->nr_rt_running = nr_rt_running;
-	cpu_info->nr_waiting_tasks = fill_waiting_task(cpu_buffer, cpu_info, cpu_info->nr_running);
-	if (old_tasks) {
-		merge_taks_info(old_tasks, nr_old_tasks, cpu_info->starving, cpu_info->nr_waiting_tasks);
-		free(old_tasks);
-	}
+		if (retval && (position > (sched_debug_buffer_sz * 0.75))) {
+			int newsz = sched_debug_buffer_sz * 2;
+			char *tmp = realloc(sched_debug_buffer, newsz);
+			info("resizing sched_debug_buffer from %d to %d bytes\n", sched_debug_buffer_sz, newsz);
+			if (tmp == NULL) {
+				warn("unable to realloc sched_debug_buffer to %d bytes\n", newsz);
+				errno = ENOMEM;
+				return -1;
+			}
+			sched_debug_buffer = tmp;
+			sched_debug_buffer_sz = newsz;
+		}
 
-out_free:
-	free(cpu_buffer);
-out:
+	} while (retval > 0);
+	/* 
+	 * make sure the buffer is null terminated
+	 */
+	sched_debug_buffer[position-1] = '\0';
+
+out_close_fd:
+	close(fd);
 	return retval;
 }
+
+/*
+ * read task state and parse the result
+ */
+int get_update(void)
+{
+	int retval;
+	int waiting_threads = 0;
+	int cpu;
+	char *start, *end;
+	char *next_cpu_block;
+	boolean more_cpus = true;
+
+	info("get_update: getting thread status\n");
+	/* ensure the updating array is zeroed */
+	memset(updating, 0, sizeof(struct task_info *) * config_nr_cpus);
+	
+	/*
+	 * read the current state of threads in the system
+	 */
+
+	retval = read_sched_debug();
+	if (retval < 0)
+		return 0;
+		
+	/*
+	 * now parse the current state
+	 */
+	start = sched_debug_buffer;
+	
+	/*
+	 * find the first cpu block
+	 */
+	next_cpu_block = strstr(start, "cpu#");
+	if (start == NULL) {
+		warn("invalid buffer (partial read from /proc/sched_debug?)\n");
+		return 0;
+	}
+
+	/* loop through the buffer, processing each cpu block listed */
+	while (more_cpus) {
+	
+		start = next_cpu_block + strlen("cpu#");
+		
+		/* 
+		 * save the cpu number
+		 */
+		cpu = strtol(start, &end, 10);
+		if (cpu == LONG_MIN || cpu == LONG_MAX) {
+			warn("invalid input format for cpu block!");
+			break;
+		}
+		
+		/* 
+		 * find the start of the waiting tasks block
+		 */
+		start = strstr(end, TASK_MARKER);
+		
+		/*
+		 * find the next cpu block so we can null terminate
+		 * what we're about to parse
+		 */
+		next_cpu_block = strstr(start, "cpu#");
+		if (next_cpu_block == NULL)
+			more_cpus = false;
+		else
+			next_cpu_block[-1] = '\0';
+		
+		/* 
+		 * move past the task header lines
+		 */
+		start = strstr(start, "-\n");
+		if (start == NULL) {
+			warn("incomplete read of /proc/sched_debuginfo");
+			return 0;
+		}
+		start += strlen("-\n");
+
+		/*
+		 * now parse the tasks
+		 */
+		waiting_threads += parse_tasks(cpu, start);
+	}
+	info("get_update: returning with %d threads waiting\n", waiting_threads);
+	
+	return waiting_threads;
+}
+
+/*
+ * read /proc/sched_debug and figure out if it's old or new format
+ * done once so if we fail just exit the program
+ */
+task_format_t detect_task_format(void)
+{
+	char *ptr;
+	task_format_t retval = UNKNOWN_TASK_FORMAT;
+	int status;
+
+	status = read_sched_debug();
+	if (status < 0)
+		die ("failed to read /proc/sched_debug: %s\n", strerror(errno));
+
+	ptr = sched_debug_buffer;
+	ptr = strstr(ptr, TASK_MARKER);
+	if (ptr == NULL)
+		die("detect_task_format: unable to find 'runnable tasks' in buffer, invalid input\n");
+	ptr += strlen(TASK_MARKER) + 1;
+	ptr = skipspaces(ptr);
+	if (strncmp(ptr, "task", 4) == 0) {
+		retval = OLD_TASK_FORMAT;
+		log_msg("detected old task format\n");
+	}
+	else if (strncmp(ptr, "S", 1) == 0) {
+		retval = NEW_TASK_FORMAT;
+		log_msg("detected new task format\n");
+	}
+	return retval;
+}
+

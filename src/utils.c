@@ -44,40 +44,6 @@ long get_long_from_str(char *start)
 	return value;
 }
 
-long get_long_after_colon(char *start)
-{
-	/*
-	 * Find the ":"
-	 */
-	start = strstr(start, ":");
-	if (!start)
-		return -1;
-
-	/*
-	 * skip ":"
-	 */
-	start++;
-
-	return get_long_from_str(start);
-}
-
-long get_variable_long_value(char *buffer, const char *variable)
-{
-	char *start;
-	/*
-	 * Line:
-	 * '  .nr_running                    : 0'
-	 */
-
-	/*
-	 * Find the ".nr_running"
-	 */
-	start = strstr(buffer, variable);
-	if (!start)
-		return -1;
-
-	return get_long_after_colon(start);
-}
 
 /*
  * SIGINT handler for main
@@ -479,11 +445,8 @@ static void print_usage(void)
 		"          -p/--boost_period: SCHED_DEADLINE period [ns] that the starving task will receive",
 		"          -r/--boost_runtime: SCHED_DEADLINE runtime [ns] that the starving task will receive",
 		"          -d/--boost_duration: how long [s] the starving task will run with SCHED_DEADLINE",
-		"          -F/--force_fifo: use SCHED_FIFO for boosting",
 		"        monitoring options:",
 		"          -t/--starving_threshold: how long [s] the starving task will wait before being boosted",
-		"          -A/--aggressive_mode: dispatch one thread per run queue, even when there is no starving",
-		"                               threads on all CPU (uses more CPU/power).",
 		"	misc:",
 		"          --pidfile: write daemon pid to specified file",
 		"          -h/--help: print this menu",
@@ -578,21 +541,19 @@ int parse_args(int argc, char **argv)
 			{"log_kmsg",		no_argument,	   0, 'k'},
 			{"log_syslog",		no_argument,	   0, 's'},
 			{"foreground",		no_argument,	   0, 'f'},
-			{"aggressive_mode",	no_argument,	   0, 'A'},
 			{"help",		no_argument,	   0, 'h'},
 			{"boost_period",	required_argument, 0, 'p'},
 			{"boost_runtime",	required_argument, 0, 'r'},
 			{"boost_duration",	required_argument, 0, 'd'},
 			{"starving_threshold",	required_argument, 0, 't'},
 			{"pidfile",             required_argument, 0, 'P'},
-			{"force_fifo", 		no_argument, 	   0, 'F'},
 			{0, 0, 0, 0}
 		};
 
 		/* getopt_long stores the option index here. */
 		int option_index = 0;
 
-		c = getopt_long(argc, argv, "lvkfAhsp:r:d:t:c:F",
+		c = getopt_long(argc, argv, "lvkfhsp:r:d:t:c:",
 				 long_options, &option_index);
 
 		/* Detect the end of the options. */
@@ -619,9 +580,6 @@ int parse_args(int argc, char **argv)
 			break;
 		case 'f':
 			config_foreground = 1;
-			break;
-		case 'A':
-			config_aggressive = 1;
 			break;
 		case 'p':
 			config_dl_period = get_long_from_str(optarg);
@@ -662,9 +620,6 @@ int parse_args(int argc, char **argv)
 		case 'P':
 			strncpy(pidfile, optarg, sizeof(pidfile)-1);
 			break;
-		case 'F':
-			config_force_fifo = 1;
-			break;
 		case '?':
 			usage("Invalid option");
 			break;
@@ -690,3 +645,24 @@ int parse_args(int argc, char **argv)
 
 	return(0);
 }
+
+#define NSEC_PER_SEC 1000000000
+
+unsigned long long subts(struct timespec *start, struct timespec *end)
+{
+	unsigned long long s = (start->tv_sec * NSEC_PER_SEC) + start->tv_nsec;
+	unsigned long long e = (end->tv_sec * NSEC_PER_SEC) + end->tv_nsec;
+	return e - s;
+}
+
+void update_stats(struct timespec *start, struct timespec *parse,
+		  struct timespec *check, struct timespec *boost,
+		  struct timespec *end)
+{
+	// update/parse time
+	printf("parsing: %llu ns; ", subts(start, parse));
+	printf("stall check: %llu ns; ", subts(parse, check));
+	printf("boosting: %llu ns; ", subts(check, boost));
+	printf("total: %llu ns\n", subts(start, end));
+}
+	       
