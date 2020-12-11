@@ -203,10 +203,19 @@ void check_for_stall(void)
 
 int main(int argc, char **argv)
 {
+	int nwaiting;
+	
 	/*
 	 * handle the command line arguments
 	 */
 	parse_args(argc, argv);
+
+	/*
+	 * need to turn off RT throttling so that
+	 * SCHED_DEADLINE will function
+	 */
+	if(!config_log_only)
+		turn_off_rt_throttling();
 
 	/* 
 	 * find out how many cpus are configured
@@ -233,9 +242,6 @@ int main(int argc, char **argv)
 
 	setup_signal_handling();
 
-	if(!config_log_only)
-		turn_off_rt_throttling();
-
 	if (!config_foreground)
 		deamonize();
 
@@ -257,7 +263,7 @@ int main(int argc, char **argv)
 		 */
 		
 		timestamp(&start_time);
-		if (get_update()) {
+		if ((nwaiting = get_update())) {
 			timestamp(&parsing_time);
 			/* 
 			 * now check for any stalled threads from the update
@@ -271,12 +277,19 @@ int main(int argc, char **argv)
 			 */
 			check_boost_complete();
 			timestamp(&boost_time);
-		}
-		timestamp(&end_time);
 
-		/* display time vals */
-		if (config_verbose)
-			show_timing(&start_time, &parsing_time, &check_time, &boost_time, &end_time);
+			/* display time vals */
+			if (config_verbose) {
+				info("%d waiting threads: ", nwaiting);
+				show_timing(&start_time, &parsing_time, &check_time, &boost_time);
+			}
+		}
+		else {
+			info("no waiting threads:");
+			timestamp(&parsing_time);
+			show_timing(&start_time, &parsing_time, NULL, NULL);
+		}
+
 		/*
 		 * yield for the next period
 		 */
