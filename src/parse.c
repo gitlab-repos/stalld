@@ -459,8 +459,6 @@ int get_update(void)
 		 */
 		waiting_threads += parse_tasks(cpu, start);
 	}
-	info("get_update: %d threads waiting\n", waiting_threads);
-	
 	return waiting_threads;
 }
 
