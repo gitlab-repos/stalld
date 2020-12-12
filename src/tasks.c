@@ -40,6 +40,16 @@ void free_task(struct task_info *t)
 }
 
 
+void free_task_list(struct task_info *t)
+{
+	struct task_info *tmp;
+	while (t) {
+		tmp = t;
+		t = t->next;
+		free_task(tmp);
+	}
+}
+
 void add_to_task_list(struct task_info **list, int cpu, struct task_info *task)
 {
 	struct task_info *tp = list[cpu];
@@ -54,6 +64,31 @@ void add_to_task_list(struct task_info **list, int cpu, struct task_info *task)
 	task->next = NULL;
 }
 	
+struct task_info *find_task(struct task_info *task, struct task_info *list)
+{
+	struct task_info *tp = list;
+	while (tp) {
+		if (task->pid == tp->pid)
+			return tp;
+		tp = tp->next;
+	}
+	return NULL;
+}
+
+void append_task_to_list(struct task_info *task, struct task_info *list)
+{
+	struct task_info *t = list;
+
+	if (t == NULL) {
+		warn ("append_task_to_list: NULL list pointer!\n");
+		return;
+	}
+	while (t->next)
+		t = t->next;
+	t->next = task;
+	task->next = NULL;
+}
+
 int boost_task(struct task_info *task)
 {
 	int retval;
@@ -64,14 +99,24 @@ int boost_task(struct task_info *task)
 		return -1;
 	}
 
-	/* get the current scheduling attributes */
+	/*
+	 * mark the start time of the boost
+	 */
+	task->since = time(NULL);
+	
+	/* 
+	 * save the current scheduling attributes so we can 
+	 * restore them after boosting is done
+	 */
 	retval = sched_getattr(task->pid, &task->attr, sizeof(struct sched_attr), 0);
 	if (retval < 0) {
 		warn("boost_task: failed to get attributes for pid %d\n", task->pid);
 		return retval;
 	}
 
-	/* now boost the task */
+	/* 
+	 * now boost the task 
+	 */
 	memset(&attr, 0, sizeof(struct sched_attr));
 	attr.size = sizeof(struct sched_attr);
 	attr.sched_policy = SCHED_DEADLINE;
@@ -94,3 +139,4 @@ void restore_policy(struct task_info *task)
 	if (retval < 0)
 		warn("restore_policy: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
 }
+

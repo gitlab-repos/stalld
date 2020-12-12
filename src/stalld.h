@@ -116,11 +116,17 @@ void init_parser_buffers(void);
 task_format_t detect_task_format(void);
 int get_update(void);
 
+// tasks.c
 struct task_info *alloc_task(void);
 void free_task(struct task_info *t);
+void free_task_list(struct task_info *t);
 int boost_task(struct task_info *task);
 void add_to_task_list(struct task_info **list, int cpu, struct task_info *task);
 void restore_policy(struct task_info *task);
+struct task_info *find_task(struct task_info *task, struct task_info *list);
+void append_task_to_list(struct task_info *task, struct task_info *list);
+struct task_info *find_task(struct task_info *task, struct task_info *list);
+void append_task_to_list(struct task_info *task, struct task_info *list);
 
 /*
  * shared variables 

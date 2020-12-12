@@ -197,8 +197,119 @@ void set_work_policy(void)
 	info("policy set to deadline\n");
 }
 
+void apply_task_updates(struct task_info *watching, struct task_info *updates)
+{
+	struct task_info *tw, *tu, *tmp;
+
+	tu = updates;
+	while (tu) {
+		tw = find_task(tu, watching);
+		if (tw == NULL) {
+			tu->since = time(NULL);
+			append_task_to_list(tu, watching);
+		}
+		else
+			tw->ctxsw = tu->ctxsw;
+		tmp = tu->next;
+		free_task(tu);
+		tu = tmp;
+	}
+}
+		
+/*
+ * update the watching list with the updates, then
+ * see if any task has crossed the starving threshold
+ * and move it to the boost list if so
+ */
 void check_for_stall(void)
 {
+	int cpu;
+	struct task_info *tu, *tw;
+	struct task_info *prev;
+
+	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
+	tu = updating[cpu];
+		tw = watching[cpu];
+		/*
+		 * if there are no tasks in the update
+		 * list then clean up
+		 */
+		if (tu == NULL) {
+			/*
+			 * both lists null, move on
+			 */
+			if (tw == NULL)
+				continue;
+			/*
+			 * there are tasks in the watch list
+			 * but no tasks in the update list, meaning
+			 * the watched tasks have run, so free the
+			 * watch list
+			 */
+			free_task_list(tw);
+			watching[cpu] = NULL;
+			continue;
+		}
+		/*
+		 * at this point we know there are updates
+		 * if there are tasks in the watch list, check
+		 * to ensure that they have an update; if not
+		 * then delete them from the watch list
+		 */
+		if (tw != NULL) {
+			struct task_info *t = tw;
+			prev = NULL;
+			while(t) {
+				if (find_task(t, tu) == NULL) {
+					struct task_info *tmp = t->next;
+					if (prev == NULL)
+						tw = watching[cpu] = tmp;
+					else
+						prev->next = tmp;
+					free_task(t);
+					t = tmp;
+				}
+				prev = t;
+				t = t->next;
+			}
+		}
+		/*
+		 * we've removed anything from the watch list that doesn't
+		 * have an update. Now apply the update
+		 */
+		apply_task_updates(tw, tu);
+		updating[cpu] = NULL;
+	}
+	
+	/*
+	 * all updates applied so now see if anthing has crossed
+	 * the stall threshold
+	 */
+	for (cpu = 0;  cpu < config_nr_cpus; cpu++) {
+		tw = watching[cpu];
+		prev = NULL;
+		while(tw) {
+			if ((time(NULL) - tw->since) > config_starving_threshold) {
+				if (prev == NULL)
+					watching[cpu] = tw = tw->next;
+				else
+					prev->next = tw->next;
+				tw->next = NULL;
+				/*
+				 * if there was nothing on the boost list add the task
+				 * and start its boost
+				 */
+				if (boosting[cpu] == NULL) {
+					boosting[cpu] = tw;
+					boost_task(tw);
+				}
+				else
+					append_task_to_list(tw, boosting[cpu]);
+			}
+			prev = tw;
+			tw = tw->next;
+		}
+	}
 }
 
 int main(int argc, char **argv)
