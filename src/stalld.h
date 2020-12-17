@@ -73,12 +73,18 @@ static inline int sched_getattr(pid_t pid, struct sched_attr *attr,
 /* information about running tasks on a cpu */
 struct task_info {
 	struct task_info *next;
+	struct task_info *prev;
 	int pid;
 	int prio;
 	int ctxsw;
 	time_t since;
 	struct sched_attr attr;
 	char comm[COMM_SIZE+1];
+};
+
+struct task_list {
+	struct task_info *head;
+	int num_tasks;
 };
 
 #define NS_PER_SEC 1000000000
@@ -88,6 +94,28 @@ static inline void normalize_timespec(struct timespec *ts)
                 ts->tv_nsec -= NS_PER_SEC;
                 ts->tv_sec++;
         }
+}
+
+/* task list helpers */
+static inline boolean list_has_tasks(struct task_list *l)
+{
+	if (l)
+		return l->num_tasks != 0;
+	return false;
+}
+
+static inline struct task_info *get_list_head(struct task_list *l)
+{
+	if (l)
+		return l->head;
+	return NULL;
+}
+
+static inline struct task_info *get_list_tail(struct task_list *l)
+{
+	if (l && l->head)
+		return l->head->prev;
+	return NULL;
 }
 
 /*
@@ -119,14 +147,17 @@ int get_update(void);
 // tasks.c
 struct task_info *alloc_task(void);
 void free_task(struct task_info *t);
-void free_task_list(struct task_info *t);
+struct task_list *alloc_task_list_array(int n);
+void add_task_to_list(struct task_list *list, struct task_info *task);
+struct task_info *remove_pid_from_list(struct task_list *list, int pid);
+struct task_info *remove_head_from_list(struct task_list *list);
+struct task_info *find_pid(struct task_list *list, int pid);
+void move_task_to_list(struct task_list *src, struct task_list *dst, int pid);
 int boost_task(struct task_info *task);
-void add_to_task_list(struct task_info **list, int cpu, struct task_info *task);
 void restore_policy(struct task_info *task);
-struct task_info *find_task(struct task_info *task, struct task_info *list);
-void append_task_to_list(struct task_info *task, struct task_info *list);
-struct task_info *find_task(struct task_info *task, struct task_info *list);
-void append_task_to_list(struct task_info *task, struct task_info *list);
+boolean task_is_stalled(struct task_info *task);
+boolean task_finished_boosting(struct task_info *task);
+void free_task_list(struct task_list *list);
 
 /*
  * shared variables 
@@ -150,8 +181,8 @@ extern long config_aggressive;
 extern int config_monitor_all_cpus;
 extern char *config_monitored_cpus;
 extern char pidfile[];
-extern struct task_info **boosting;
-extern struct task_info **watching;
-extern struct task_info **updating;
+extern struct task_list *boosting;
+extern struct task_list *watching;
+extern struct task_list *updating;
 
 #endif /* __STALLD_H__ */

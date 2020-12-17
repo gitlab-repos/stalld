@@ -22,15 +22,23 @@
 
 #include "stalld.h"
 
+/*
+ * allocate a task structure
+ */
 struct task_info *alloc_task(void)
 {
 	struct task_info *t = malloc(sizeof(struct task_info));
 
-	if (t != NULL)
+	if (t != NULL) {
 		memset(t, 0, sizeof(struct task_info));
+		t->next = t->prev = t;
+	}
 	return t;
 }
 
+/* 
+ * free a task structure
+ */
 void free_task(struct task_info *t)
 {
 	if (t != NULL) {
@@ -39,54 +47,133 @@ void free_task(struct task_info *t)
 	}
 }
 
-
-void free_task_list(struct task_info *t)
+/*
+ * allocate an array of size(n) task_list structures
+ */
+struct task_list *alloc_task_list_array(int n)
 {
-	struct task_info *tmp;
-	while (t) {
-		tmp = t;
-		t = t->next;
-		free_task(tmp);
-	}
+	struct task_list *t = malloc(sizeof(struct task_list) * n);
+
+	if (t != NULL)
+		memset(t, 0, sizeof(struct task_list) * n);
+	return t;
 }
 
-void add_to_task_list(struct task_info **list, int cpu, struct task_info *task)
+void add_task_to_list(struct task_list *list, struct task_info *task)
 {
-	struct task_info *tp = list[cpu];
+	struct task_info *tp = get_list_head(list);
 
+	/* 
+	 * if the list is empty
+	 * set the head pointer and count
+	 */
 	if (tp == NULL) {
-		list[cpu] = task;
-		return;
+		list->head = task;
+		list->num_tasks = 1;
 	}
-	while(tp->next)
-		tp = tp->next;
-	tp->next = task;
-	task->next = NULL;
+	else {
+		/*
+		 * add task to the tail
+		 */
+		task->next = tp;
+		task->prev = tp->prev;
+		tp->prev = task;
+	}
 }
-	
-struct task_info *find_task(struct task_info *task, struct task_info *list)
+struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 {
-	struct task_info *tp = list;
-	while (tp) {
-		if (task->pid == tp->pid)
-			return tp;
-		tp = tp->next;
-	}
+	struct task_info *t = list->head;
+
+	do {
+		if (t->pid == pid) {
+			if (t != list->head) {
+				t->next->prev = t->prev;
+				t->prev->next = t->next;
+			}
+			else
+				list->head = t->next;
+			t->next = t->prev = t;
+			list->num_tasks--;
+			return t;
+		}
+		t = t->next;
+	} while (t != list->head);
 	return NULL;
 }
 
-void append_task_to_list(struct task_info *task, struct task_info *list)
+struct task_info *remove_head_from_list(struct task_list *list)
 {
-	struct task_info *t = list;
+	struct task_info *t = list->head;
 
-	if (t == NULL) {
-		warn ("append_task_to_list: NULL list pointer!\n");
-		return;
+	if (t == NULL)
+		return NULL;
+
+	if (list->num_tasks == 1) {
+		t->prev = t->next = t;
+		list->head = NULL;
+		list->num_tasks = 0;
+		return t;
 	}
-	while (t->next)
-		t = t->next;
-	t->next = task;
-	task->next = NULL;
+	t->prev->next = t->next;
+	t->next->prev = t->prev;
+	list->head = t->next;
+	t->next = t->prev = t;
+	list->num_tasks--;
+	return t;
+}
+
+struct task_info *find_pid(struct task_list *list, int pid)
+{
+	struct task_info *tp = get_list_head(list);
+
+	if (tp == NULL)
+		return NULL;
+	do {
+		if (tp->pid == pid)
+			return tp;
+		tp = tp->next;
+	} while (tp && tp != get_list_head(list));
+	return NULL;
+}
+
+	
+void move_task_to_list(struct task_list *src, struct task_list *dst, int pid)
+{
+	struct task_info *tp = remove_pid_from_list(src, pid);
+
+	if (tp)
+		add_task_to_list(dst, tp);
+}
+
+
+void free_task_list(struct task_list *list)
+{
+	struct task_info *t;
+
+	if (list->num_tasks == 0)
+		return;
+
+	t = remove_head_from_list(list);
+	while(t){
+		free_task(t);
+		t = remove_head_from_list(list);
+	}	
+}
+
+/* see if a task is stalled */
+boolean task_is_stalled(struct task_info *task)
+{
+	if (task == NULL)
+		return false;
+	return (time(NULL) - task->since) > config_starving_threshold;
+}
+
+/* check to see if the boost period for a task is complete */
+boolean task_finished_boosting(struct task_info *task)
+{
+	if (task == NULL)
+		return false;
+	return (time(NULL) - task->since) > config_boost_duration;
 }
 
 int boost_task(struct task_info *task)

@@ -90,9 +90,9 @@ int running = 1;
 /*
  * array of cpus that have lists of threads
  */
-struct task_info **boosting;   /* threads to be boosted */
-struct task_info **watching;   /* threads being tracked for stalls */
-struct task_info **updating;   /* threads from /proc/sched_debug */
+struct task_list *boosting;   /* threads to be boosted */
+struct task_list *watching;   /* threads being tracked for stalls */
+struct task_list *updating;   /* threads from /proc/sched_debug */
 
 
 /*
@@ -115,25 +115,26 @@ struct timespec end_time;
 void check_boost_complete(void)
 {
 	int cpu;
-	time_t now = time(0);
 	struct task_info *t;
+	struct task_list *boost;
 	
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
-		if (boosting[cpu] == NULL)
+		boost = &boosting[cpu];
+		if (list_has_tasks(boost) == false)
 			continue;
-		t = boosting[cpu];
+
 		/*
 		 * if the thread has completed it's boost duration then
 		 * remove it from the boosting list and restore the
 		 * previous scheduling policy
 		 */
-		if ((now - t->since) >= config_boost_duration) {
-  			boosting[cpu] = t->next;
+		if (task_finished_boosting(get_list_head(boost))) {
+			t = remove_head_from_list(boost);
 			restore_policy(t);
 			free_task(t);
 			/* if we still have tasks to boost, start the next */
-			if (boosting[cpu] != NULL)
-				boost_task(boosting[cpu]);
+			if (list_has_tasks(boost))
+				boost_task(get_list_head(boost));
 		}
 	}
 }
@@ -145,18 +146,18 @@ void init_buffers(void)
 	 * tasks in various states. the vector is indexed
 	 * by the cpu number where the tasks reside
 	 */
-	watching = malloc(sizeof(struct task_info *) * config_nr_cpus);
+	watching = malloc(sizeof(struct task_list) * config_nr_cpus);
 	if (watching == NULL)
 		die("unable to malloc 'watching' arrary\n");
-	memset(watching, 0, sizeof(struct task_info *) * config_nr_cpus);
-	boosting = malloc(sizeof(struct task_info *) * config_nr_cpus);
+	memset(watching, 0, sizeof(struct task_list) * config_nr_cpus);
+	boosting = malloc(sizeof(struct task_list) * config_nr_cpus);
 	if (boosting == NULL)
 		die("unable to malloc 'boosting' arrary\n");
-	memset(boosting, 0, sizeof(struct task_info *) * config_nr_cpus);
-	updating = malloc(sizeof(struct task_info *) * config_nr_cpus);
+	memset(boosting, 0, sizeof(struct task_list) * config_nr_cpus);
+	updating = malloc(sizeof(struct task_list) * config_nr_cpus);
 	if (updating == NULL)
 		die("unable to malloc 'updating' arrary\n");
-	memset(updating, 0, sizeof(struct task_info *) * config_nr_cpus);
+	memset(updating, 0, sizeof(struct task_list) * config_nr_cpus);
 
 	/* allocate parser memory */
 	init_parser_buffers();
@@ -197,22 +198,27 @@ void set_work_policy(void)
 	info("policy set to deadline\n");
 }
 
-void apply_task_updates(struct task_info *watching, struct task_info *updates)
+void apply_task_updates(struct task_list *watching, struct task_list *updates)
 {
-	struct task_info *tw, *tu, *tmp;
+	struct task_info *tw, *tu;
 
-	tu = updates;
-	while (tu) {
-		tw = find_task(tu, watching);
+	tu = get_list_head(updates);
+	if (tu == NULL)
+		return;
+
+	while (list_has_tasks(updates)) {
+		tu = remove_head_from_list(updates);
+		tw = find_pid(watching, tu->pid);
+
+		/* if pid is not in the watching list, put it there */
 		if (tw == NULL) {
 			tu->since = time(NULL);
-			append_task_to_list(tu, watching);
+			add_task_to_list(watching, tu);
 		}
 		else
+			/* update tw context switch count */
 			tw->ctxsw = tu->ctxsw;
-		tmp = tu->next;
 		free_task(tu);
-		tu = tmp;
 	}
 }
 		
@@ -221,24 +227,28 @@ void apply_task_updates(struct task_info *watching, struct task_info *updates)
  * see if any task has crossed the starving threshold
  * and move it to the boost list if so
  */
-void check_for_stall(void)
+void check_for_stall(int num_updates)
 {
 	int cpu;
-	struct task_info *tu, *tw;
-	struct task_info *prev;
+	struct task_info *tw;
+	struct task_list *update, *watch;
 
-	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
-	tu = updating[cpu];
-		tw = watching[cpu];
+	/*
+	 * if there are updates, loop through the cpu list
+	 * and apply them to the waiting list
+	 */
+	for (cpu = 0; (num_updates > 0) && (cpu < config_nr_cpus); cpu++) {
+		update = &updating[cpu];
+		watch = &watching[cpu];
 		/*
 		 * if there are no tasks in the update
 		 * list then clean up
 		 */
-		if (tu == NULL) {
+		if (list_has_tasks(update) == false) {
 			/*
 			 * both lists null, move on
 			 */
-			if (tw == NULL)
+			if (list_has_tasks(watch) == false)
 				continue;
 			/*
 			 * there are tasks in the watch list
@@ -246,39 +256,38 @@ void check_for_stall(void)
 			 * the watched tasks have run, so free the
 			 * watch list
 			 */
-			free_task_list(tw);
-			watching[cpu] = NULL;
+			free_task_list(watch);
 			continue;
 		}
 		/*
 		 * at this point we know there are updates
 		 * if there are tasks in the watch list, check
-		 * to ensure that they have an update; if not
+		 * each one to ensure that they have an update; if not
 		 * then delete them from the watch list
 		 */
-		if (tw != NULL) {
-			struct task_info *t = tw;
-			prev = NULL;
-			while(t) {
-				if (find_task(t, tu) == NULL) {
+		if (list_has_tasks(watch)) {
+			struct task_info *t = get_list_head(watch);
+
+			do {
+				/* 
+				 * if no update for t->pid in updates then
+				 * remove it from the watch list
+				 */
+				if (find_pid(update, t->pid) == NULL) {
 					struct task_info *tmp = t->next;
-					if (prev == NULL)
-						tw = watching[cpu] = tmp;
-					else
-						prev->next = tmp;
-					free_task(t);
+					free_task(remove_pid_from_list(watch, t->pid));
 					t = tmp;
 				}
-				prev = t;
-				t = t->next;
-			}
+				else
+					t = t->next;
+			} while (t && t != get_list_head(watch));
 		}
 		/*
 		 * we've removed anything from the watch list that doesn't
 		 * have an update. Now apply the update
 		 */
-		apply_task_updates(tw, tu);
-		updating[cpu] = NULL;
+		apply_task_updates(watch, update);
+		free_task_list(update);
 	}
 	
 	/*
@@ -286,29 +295,18 @@ void check_for_stall(void)
 	 * the stall threshold
 	 */
 	for (cpu = 0;  cpu < config_nr_cpus; cpu++) {
-		tw = watching[cpu];
-		prev = NULL;
-		while(tw) {
-			if ((time(NULL) - tw->since) > config_starving_threshold) {
-				if (prev == NULL)
-					watching[cpu] = tw = tw->next;
-				else
-					prev->next = tw->next;
-				tw->next = NULL;
-				/*
-				 * if there was nothing on the boost list add the task
-				 * and start its boost
-				 */
-				if (boosting[cpu] == NULL) {
-					boosting[cpu] = tw;
-					boost_task(tw);
-				}
-				else
-					append_task_to_list(tw, boosting[cpu]);
+		watch = &watching[cpu];
+		tw = get_list_head(watch);
+		do {
+			if (task_is_stalled(tw)) {
+				struct task_list *boost = &boosting[cpu];
+				struct task_info *tmp = tw;
+				tw = tw->next;
+				move_task_to_list(watch, boost, tmp->pid);
+				if (boost->num_tasks == 1)
+					boost_task(tmp);
 			}
-			prev = tw;
-			tw = tw->next;
-		}
+		} while(tw && tw != get_list_head(watch));
 	}
 }
 
@@ -367,38 +365,28 @@ int main(int argc, char **argv)
 	 * work loop
 	 */
 	while (running) {
-		/* 
-		 * if the get update fails then
-		 * skip the checks and just yield to
-		 * the next period
-		 */
-		
 		timestamp(&start_time);
-		if ((nwaiting = get_update())) {
-			timestamp(&parsing_time);
-			/* 
-			 * now check for any stalled threads from the update
-			 * see if any of the threads we are watching need boosting
-			 */
-			check_for_stall();
-			timestamp(&check_time);
-			/*
-			 * see if anything being boosted has finished
-			 * its boost cycle
-			 */
-			check_boost_complete();
-			timestamp(&boost_time);
+		nwaiting = get_update();
+		timestamp(&parsing_time);
 
-			/* display time vals */
-			if (config_verbose) {
-				info("%d waiting threads: ", nwaiting);
-				show_timing(&start_time, &parsing_time, &check_time, &boost_time);
-			}
-		}
-		else {
-			info("no waiting threads:");
-			timestamp(&parsing_time);
-			show_timing(&start_time, &parsing_time, NULL, NULL);
+		/* 
+		 * now check for any stalled threads from the update
+		 * see if any of the threads we are watching need boosting
+		 */
+		check_for_stall(nwaiting);
+		timestamp(&check_time);
+
+		/*
+		 * see if anything being boosted has finished
+		 * its boost cycle
+		 */
+		check_boost_complete();
+		timestamp(&boost_time);
+
+		/* display time vals */
+		if (config_verbose) {
+			info("%d waiting threads: ", nwaiting);
+			show_timing(&start_time, &parsing_time, &check_time, &boost_time);
 		}
 
 		/*

@@ -320,7 +320,7 @@ static int parse_tasks(int cpu, char *buffer)
 		else
 			start = parse_old_task(start, &task);
 		if (task) {
-			add_to_task_list(updating, cpu, task);
+			add_task_to_list(&updating[cpu], task);
 			waiting_tasks++;
 		}
 	}
