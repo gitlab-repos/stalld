@@ -123,7 +123,20 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	 * go to the end of the task comm
 	 */
 	start=end;
-	
+
+	/*
+	 * handle weird case where we saw whitespace
+	 * in the comm field
+	 */
+	while (*start && !isdigit(*start)) {
+		start = skipchars(start);
+		start = skipspaces(start);
+	}
+	if (*start == '\0') {
+		warn("malformed task with whitespace in name!\n");
+		return start+1;
+	}
+
 	task->pid = strtol(start, &end, 10);
 	assert(task->pid);
 	
