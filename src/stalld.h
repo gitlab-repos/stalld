@@ -9,6 +9,8 @@
 #ifndef __STALLD_H__
 #define __STALLD_H__
 
+#include <assert.h>
+
 typedef enum {
 	false = 0,
 	true,
@@ -85,6 +87,8 @@ struct task_info {
 struct task_list {
 	struct task_info *head;
 	int num_tasks;
+	int cpu;
+	const char *name;
 };
 
 #define NS_PER_SEC 1000000000
@@ -111,11 +115,28 @@ static inline struct task_info *get_list_head(struct task_list *l)
 	return NULL;
 }
 
+static inline void set_list_head(struct task_list *l, struct task_info *t)
+{
+	
+	if (l)
+		l->head = t;
+	if (t)
+		assert(t->next && t->prev);
+}
+
 static inline struct task_info *get_list_tail(struct task_list *l)
 {
 	if (l && l->head)
 		return l->head->prev;
 	return NULL;
+}
+
+static inline void init_list_head(struct task_list *l)
+{
+	if (l) {
+		l->head = NULL;
+		l->num_tasks = 0;
+	}
 }
 
 /*

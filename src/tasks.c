@@ -23,6 +23,10 @@
 #include "stalld.h"
 
 /*
+ * Task Manipulation Routines
+ */
+
+/*
  * allocate a task structure
  */
 struct task_info *alloc_task(void)
@@ -52,10 +56,13 @@ void free_task(struct task_info *t)
  */
 struct task_list *alloc_task_list_array(int n)
 {
+	int i;
 	struct task_list *t = malloc(sizeof(struct task_list) * n);
 
 	if (t != NULL)
 		memset(t, 0, sizeof(struct task_list) * n);
+	for (i = 0; i < n; i++)
+		t[i].cpu = i;
 	return t;
 }
 
@@ -79,73 +86,96 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 		task->prev = tp->prev;
 		tp->prev = task;
 	}
+	info("added task %s(%d) to list %s[%d]\n", task->comm, task->pid, list->name, list->cpu);
 }
 struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 {
-	struct task_info *t = list->head;
+	struct task_info *head = get_list_head(list);
+	struct task_info *t;
 
+	if (list_has_tasks(list) == false)
+		return NULL;
+
+	assert(pid);
+
+	t = head;
 	do {
 		if (t->pid == pid) {
-			if (t != list->head) {
+			if (t != head) {
 				t->next->prev = t->prev;
 				t->prev->next = t->next;
 			}
 			else
-				list->head = t->next;
+				set_list_head(list, t->next);
 			t->next = t->prev = t;
 			list->num_tasks--;
 			return t;
 		}
 		t = t->next;
-	} while (t != list->head);
+	} while (t != head);
 	return NULL;
 }
 
 struct task_info *remove_head_from_list(struct task_list *list)
 {
-	struct task_info *t = list->head;
+	struct task_info *t = get_list_head(list);
 
 	if (t == NULL)
 		return NULL;
 
-	if (list->num_tasks == 1) {
-		t->prev = t->next = t;
+	/*
+	 * check for the last entry case
+	 */
+	if (t->next == t->prev) {
 		list->head = NULL;
 		list->num_tasks = 0;
 		return t;
 	}
+	list->head = t->next;
+	list->num_tasks--;
 	t->prev->next = t->next;
 	t->next->prev = t->prev;
-	list->head = t->next;
 	t->next = t->prev = t;
-	list->num_tasks--;
 	return t;
 }
 
+/*
+ * search list for pid and return a pointer
+ * to the task structure or NULL if not found
+ */
 struct task_info *find_pid(struct task_list *list, int pid)
 {
-	struct task_info *tp = get_list_head(list);
+	struct task_info *t = get_list_head(list);
 
-	if (tp == NULL)
+	if (t == NULL)
 		return NULL;
+	assert(pid);
+	
 	do {
-		if (tp->pid == pid)
-			return tp;
-		tp = tp->next;
-	} while (tp && tp != get_list_head(list));
+		if (t->pid == pid)
+			return t;
+		t = t->next;
+	} while (t && t != get_list_head(list));
 	return NULL;
 }
 
 	
+/*
+ * move task containing pid from src list to dst list
+ */
 void move_task_to_list(struct task_list *src, struct task_list *dst, int pid)
 {
-	struct task_info *tp = remove_pid_from_list(src, pid);
+	struct task_info *t = remove_pid_from_list(src, pid);
 
-	if (tp)
-		add_task_to_list(dst, tp);
+	assert(pid);
+	
+	if (t)
+		add_task_to_list(dst, t);
 }
 
-
+/*
+ * free an entire list
+ */
 void free_task_list(struct task_list *list)
 {
 	struct task_info *t;
@@ -158,6 +188,7 @@ void free_task_list(struct task_list *list)
 		free_task(t);
 		t = remove_head_from_list(list);
 	}	
+	init_list_head(list);
 }
 
 /* see if a task is stalled */
@@ -165,7 +196,10 @@ boolean task_is_stalled(struct task_info *task)
 {
 	if (task == NULL)
 		return false;
-	return (time(NULL) - task->since) > config_starving_threshold;
+	//return (time(NULL) - task->since) > config_starving_threshold;
+	if ((time(NULL) - task->since) > config_starving_threshold)
+		return true;
+	return false;
 }
 
 /* check to see if the boost period for a task is complete */
@@ -197,7 +231,7 @@ int boost_task(struct task_info *task)
 	 */
 	retval = sched_getattr(task->pid, &task->attr, sizeof(struct sched_attr), 0);
 	if (retval < 0) {
-		warn("boost_task: failed to get attributes for pid %d\n", task->pid);
+		warn("boost_task: failed to save attributes for pid %d\n", task->pid);
 		return retval;
 	}
 

@@ -3,8 +3,8 @@ VERSION	:=	1.2
 
 INSTALL	=	install
 CC	:=	gcc
-CFLAGS	:=	-Wall -O2 -g
-#CFLAGS	:=	-Wall -g
+#CFLAGS	:=	-Wall -O2 -g
+CFLAGS	:=	-Wall -g
 LDFLAGS	:=	-ggdb
 LIBS	:=	 -lpthread
 

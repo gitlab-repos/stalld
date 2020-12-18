@@ -139,8 +139,13 @@ void check_boost_complete(void)
 	}
 }
 
+static const char *watchname = "watching";
+static const char *boostname = "boosting";
+static const char *updatename = "updating";
+
 void init_buffers(void)
 {
+	int i;
 	/*
 	 * allocate vectors of task_info pointers to hold
 	 * tasks in various states. the vector is indexed
@@ -159,6 +164,11 @@ void init_buffers(void)
 		die("unable to malloc 'updating' arrary\n");
 	memset(updating, 0, sizeof(struct task_list) * config_nr_cpus);
 
+	for(i = 0; i < config_nr_cpus; i++) {
+		watching[i].name = watchname;
+		updating[i].name = updatename;
+		boosting[i].name = boostname;
+	}
 	/* allocate parser memory */
 	init_parser_buffers();
 }
@@ -198,27 +208,27 @@ void set_work_policy(void)
 	info("policy set to deadline\n");
 }
 
-void apply_task_updates(struct task_list *watching, struct task_list *updates)
+void apply_task_updates(struct task_list *watch, struct task_list *update)
 {
 	struct task_info *tw, *tu;
 
-	tu = get_list_head(updates);
+	tu = get_list_head(update);
 	if (tu == NULL)
 		return;
 
-	while (list_has_tasks(updates)) {
-		tu = remove_head_from_list(updates);
-		tw = find_pid(watching, tu->pid);
+	while (list_has_tasks(update)) {
+		tu = remove_head_from_list(update);
+		assert(tu->pid);
+		tw = find_pid(watch, tu->pid);
 
 		/* if pid is not in the watching list, put it there */
 		if (tw == NULL) {
 			tu->since = time(NULL);
-			add_task_to_list(watching, tu);
+			add_task_to_list(watch, tu);
 		}
 		else
 			/* update tw context switch count */
 			tw->ctxsw = tu->ctxsw;
-		free_task(tu);
 	}
 }
 		
@@ -240,18 +250,19 @@ void check_for_stall(int num_updates)
 	for (cpu = 0; (num_updates > 0) && (cpu < config_nr_cpus); cpu++) {
 		update = &updating[cpu];
 		watch = &watching[cpu];
+
 		/*
 		 * if there are no tasks in the update
 		 * list then clean up
 		 */
 		if (list_has_tasks(update) == false) {
 			/*
-			 * both lists null, move on
+			 * if both lists are null, move on
 			 */
 			if (list_has_tasks(watch) == false)
 				continue;
 			/*
-			 * there are tasks in the watch list
+			 * if there are tasks in the watch list
 			 * but no tasks in the update list, meaning
 			 * the watched tasks have run, so free the
 			 * watch list
@@ -260,7 +271,7 @@ void check_for_stall(int num_updates)
 			continue;
 		}
 		/*
-		 * at this point we know there are updates
+		 * at this point we have updates
 		 * if there are tasks in the watch list, check
 		 * each one to ensure that they have an update; if not
 		 * then delete them from the watch list
@@ -296,6 +307,8 @@ void check_for_stall(int num_updates)
 	 */
 	for (cpu = 0;  cpu < config_nr_cpus; cpu++) {
 		watch = &watching[cpu];
+		if (list_has_tasks(watch) == false)
+			continue;
 		tw = get_list_head(watch);
 		do {
 			if (task_is_stalled(tw)) {

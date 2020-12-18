@@ -86,13 +86,12 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 		return nextline(start);
 	}		
 	
-	task = malloc(sizeof(struct task_info));
+	task = alloc_task();
 	if (task == NULL) {
 		warn("failed to allocate memory for task structure");
 		*t = NULL;
 		return nextline(start);
 	}
-	memset(task, 0, sizeof(struct task_info));
 
 	/*
 	 * Skip '\n R'
@@ -126,6 +125,7 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	start=end;
 	
 	task->pid = strtol(start, &end, 10);
+	assert(task->pid);
 	
 	/*
 	 * go to the end of the pid
@@ -286,13 +286,12 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 	 * get the priority
 	 */
 	prio = strtol(start, &end, 10);
-	task = malloc(sizeof(struct task_info));
+	task = alloc_task();
 	if (task == NULL) {
 		warn("failed to allocate memory for task structure");
 		*t = NULL;
 		return nextline(start);
 	}
-	memset(task, 0, sizeof(struct task_info));
 	strncpy(task->comm, comm, comm_size);
 	task->comm[comm_size] = 0;
 	task->pid = pid;
@@ -312,6 +311,9 @@ static int parse_tasks(int cpu, char *buffer)
 	struct task_info *task;
 	char *start = buffer;
 	int waiting_tasks = 0;
+	struct task_list *update = &updating[cpu];
+
+	assert(list_has_tasks(update) == false);
 
 	while(start) {
 		task = NULL;
@@ -320,7 +322,7 @@ static int parse_tasks(int cpu, char *buffer)
 		else
 			start = parse_old_task(start, &task);
 		if (task) {
-			add_task_to_list(&updating[cpu], task);
+			add_task_to_list(update, task);
 			waiting_tasks++;
 		}
 	}
@@ -390,9 +392,6 @@ int get_update(void)
 	char *next_cpu_block;
 	boolean more_cpus = true;
 
-	/* ensure the updating array is zeroed */
-	memset(updating, 0, sizeof(struct task_info *) * config_nr_cpus);
-	
 	/*
 	 * read the current state of threads in the system
 	 */

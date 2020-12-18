@@ -27,6 +27,7 @@
 static long verbose = 0;
 static long quiet = 0;
 static long debugging = 0;
+static long duration = 0;
 
 /* cpu core to use for test */
 static int testcpu = -1;
@@ -195,7 +196,7 @@ static int setup_blockee(void)
 
 static void usage(void)
 {
-	printf("usage: test01 [-c N] [-p N] [-v] [-d] [-q]\n");
+	printf("usage: test01 [-c N] [-p N] [-v] [-d] [-q] [-D seconds]\n");
 }
 
 struct option options[] = {
@@ -205,13 +206,14 @@ struct option options[] = {
 	{ "verbose", 	no_argument, 		NULL, 	'v' },
 	{ "quiet", 	no_argument, 		NULL, 	'q' },
 	{ "debug", 	no_argument, 		NULL, 	'd' },
+	{ "duration",   required_argument, 	NULL,   'D' },
 	{ 0, 		0, 			0, 	0 }
 };
 
 static void process_command_line(int argc, char **argv)
 {
 	int opt;
-	while ((opt = getopt_long(argc, argv, "hvqp:c:d", options, NULL)) != -1) {
+	while ((opt = getopt_long(argc, argv, "hvqp:c:dD", options, NULL)) != -1) {
 		switch (opt) {
 		case 'h':
 			usage();
@@ -234,7 +236,12 @@ static void process_command_line(int argc, char **argv)
 			debugging = 1;
 			verbose = 1;
 			break;
+		case 'D':
+			/* duration is in seconds */
+			duration = atoi(optarg);
+			break;
 		}
+		
 	}
 }
 
