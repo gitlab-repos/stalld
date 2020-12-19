@@ -1,10 +1,10 @@
 NAME	:=	stalld
-VERSION	:=	1.2
+VERSION	:=	1.99
 
 INSTALL	=	install
 CC	:=	gcc
-#CFLAGS	:=	-Wall -O2 -g
-CFLAGS	:=	-Wall -g
+CFLAGS	:=	-Wall -O2 -g
+#CFLAGS	:=	-Wall -g
 LDFLAGS	:=	-ggdb
 LIBS	:=	 -lpthread
 

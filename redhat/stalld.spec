@@ -1,5 +1,5 @@
 Name:		stalld
-Version:	1.2
+Version:	1.99
 Release:	1%{?dist}
 Summary:	Daemon that finds starving tasks and gives them a temporary boost
 
