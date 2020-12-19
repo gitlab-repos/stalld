@@ -66,15 +66,38 @@ struct task_list *alloc_task_list_array(int n)
 	return t;
 }
 
+/*
+ * debugging function to validate the values
+ * and state of a list
+ */
+void check_list(struct task_list *list)
+{
+	if (list == NULL) {
+		warn("check_list: called with NULL list pointer!\n");
+		abort();
+	}
+	if (list->head && list->num_tasks == 0) {
+		warn("check_list: invalid list %s: non-null head and zero num_tasks\n", list->name);
+		abort();
+	}
+	if (list->num_tasks && list->head == NULL) {
+		warn("check_list: invalid list %s: non-zero num_tasks and null head\n", list->name);
+		abort();
+	}
+}		
+
 void add_task_to_list(struct task_list *list, struct task_info *task)
 {
-	struct task_info *tp = get_list_head(list);
+	struct task_info *t;
+
+	check_list(list);
+	t = get_list_head(list);
 
 	/* 
 	 * if the list is empty
 	 * set the head pointer and count
 	 */
-	if (tp == NULL) {
+	if (t == NULL) {
 		list->head = task;
 		list->num_tasks = 1;
 	}
@@ -82,33 +105,33 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 		/*
 		 * add task to the tail
 		 */
-		task->next = tp;
-		task->prev = tp->prev;
-		tp->prev = task;
+		task->next = t;
+		task->prev = t->prev;
+		t->prev = task;
 	}
 	info("added task %s(%d) to list %s[%d]\n", task->comm, task->pid, list->name, list->cpu);
 }
+
+
 struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 {
-	struct task_info *head = get_list_head(list);
+	struct task_info *head;
 	struct task_info *t;
 
+	check_list(list);
 	if (list_has_tasks(list) == false)
 		return NULL;
-
 	assert(pid);
 
-	t = head;
+	t = head = get_list_head(list);
 	do {
 		if (t->pid == pid) {
-			if (t != head) {
-				t->next->prev = t->prev;
-				t->prev->next = t->next;
-			}
-			else
-				set_list_head(list, t->next);
+			if (t == head)
+				head = t->next;
+			t->next->prev = t->prev;
+			t->prev->next = t->next;
 			t->next = t->prev = t;
-			list->num_tasks--;
+			dec_list_count(list);
 			return t;
 		}
 		t = t->next;
@@ -118,24 +141,19 @@ struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 
 struct task_info *remove_head_from_list(struct task_list *list)
 {
-	struct task_info *t = get_list_head(list);
+	struct task_info *t;
 
+	check_list(list);
+ 
+	t = get_list_head(list);
 	if (t == NULL)
 		return NULL;
 
-	/*
-	 * check for the last entry case
-	 */
-	if (t->next == t->prev) {
-		list->head = NULL;
-		list->num_tasks = 0;
-		return t;
-	}
 	list->head = t->next;
-	list->num_tasks--;
 	t->prev->next = t->next;
 	t->next->prev = t->prev;
 	t->next = t->prev = t;
+	dec_list_count(list);
 	return t;
 }
 
@@ -145,8 +163,11 @@ struct task_info *remove_head_from_list(struct task_list *list)
  */
 struct task_info *find_pid(struct task_list *list, int pid)
 {
-	struct task_info *t = get_list_head(list);
+	struct task_info *t;
 
+	check_list(list);
+	
+	t = get_list_head(list);
 	if (t == NULL)
 		return NULL;
 	assert(pid);
@@ -167,6 +188,9 @@ void move_task_to_list(struct task_list *src, struct task_list *dst, int pid)
 {
 	struct task_info *t = remove_pid_from_list(src, pid);
 
+	check_list(src);
+	check_list(dst);
+	
 	assert(pid);
 	
 	if (t)
@@ -180,7 +204,9 @@ void free_task_list(struct task_list *list)
 {
 	struct task_info *t;
 
-	if (list->num_tasks == 0)
+	check_list(list);
+	
+	if (list_is_empty(list))
 		return;
 
 	t = remove_head_from_list(list);
@@ -194,12 +220,28 @@ void free_task_list(struct task_list *list)
 /* see if a task is stalled */
 boolean task_is_stalled(struct task_info *task)
 {
+	long delta;
+	
 	if (task == NULL)
 		return false;
-	//return (time(NULL) - task->since) > config_starving_threshold;
-	if ((time(NULL) - task->since) > config_starving_threshold)
+
+	delta = time(NULL) - task->since;
+	if (delta > config_starving_threshold) {
+		info("task %d (%s) has starved for %ld seconds (threshold: %d)\n",
+		     task->pid, task->comm, delta, config_starving_threshold);
 		return true;
+	}
 	return false;
+}
+
+ulong num_tasks_in_list(struct task_list *list)
+{
+	int i;
+	ulong total = 0;
+	
+	for (i = 0; i < config_nr_cpus; i++)
+		total += list[i].num_tasks;
+	return total;
 }
 
 /* check to see if the boost period for a task is complete */
@@ -244,6 +286,7 @@ int boost_task(struct task_info *task)
 	attr.sched_runtime = config_dl_runtime;
 	attr.sched_period = config_dl_period;
 	attr.sched_deadline = config_dl_period;
+	info("boosting task %s (pid: %d)\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &attr, 0);
 	if (retval < 0) {
 		warn("boost_task: failed to boost pid %d: %s\n", task->pid, strerror(errno));
@@ -256,6 +299,7 @@ void restore_policy(struct task_info *task)
 {
 	int retval;
 
+	info ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
 		warn("restore_policy: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));

@@ -249,8 +249,10 @@ void check_for_stall(int num_updates)
 	 */
 	for (cpu = 0; (num_updates > 0) && (cpu < config_nr_cpus); cpu++) {
 		update = &updating[cpu];
-		watch = &watching[cpu];
+		check_list(update);
 
+		watch = &watching[cpu];
+		check_list(watch);
 		/*
 		 * if there are no tasks in the update
 		 * list then clean up
@@ -263,31 +265,37 @@ void check_for_stall(int num_updates)
 				continue;
 			/*
 			 * if there are tasks in the watch list
-			 * but no tasks in the update list, meaning
+			 * but no tasks in the update list, that means
 			 * the watched tasks have run, so free the
 			 * watch list
 			 */
+			info("check_for_stall: no updates, clearing watch list\n");
 			free_task_list(watch);
 			continue;
 		}
 		/*
-		 * at this point we have updates
+		 * at this point we have tasks in the update list
 		 * if there are tasks in the watch list, check
 		 * each one to ensure that they have an update; if not
 		 * then delete them from the watch list
 		 */
 		if (list_has_tasks(watch)) {
 			struct task_info *t = get_list_head(watch);
-
+			int pid;
 			do {
+				pid = t->pid;
 				/* 
-				 * if no update for t->pid in updates then
-				 * remove it from the watch list
+				 * if this task from the watch list does
+				 * not have a match in the update list then
+				 * it must have run, so remove it from the watch list
 				 */
-				if (find_pid(update, t->pid) == NULL) {
-					struct task_info *tmp = t->next;
-					free_task(remove_pid_from_list(watch, t->pid));
-					t = tmp;
+				if (find_pid(update, pid) == NULL) {
+					struct task_info *next = t->next;
+					struct task_info *tmp = remove_pid_from_list(watch, pid);
+					info("removed task %s from list watch[%d]\n",
+					     tmp->comm, cpu);
+					free_task(tmp);
+					t = list_is_empty(watch) ? NULL : next;
 				}
 				else
 					t = t->next;
@@ -325,7 +333,7 @@ void check_for_stall(int num_updates)
 
 int main(int argc, char **argv)
 {
-	int nwaiting;
+	int nupdates;
 	
 	/*
 	 * handle the command line arguments
@@ -379,14 +387,14 @@ int main(int argc, char **argv)
 	 */
 	while (running) {
 		timestamp(&start_time);
-		nwaiting = get_update();
+		nupdates = get_update();
 		timestamp(&parsing_time);
 
 		/* 
 		 * now check for any stalled threads from the update
 		 * see if any of the threads we are watching need boosting
 		 */
-		check_for_stall(nwaiting);
+		check_for_stall(nupdates);
 		timestamp(&check_time);
 
 		/*
@@ -398,8 +406,10 @@ int main(int argc, char **argv)
 
 		/* display time vals */
 		if (config_verbose) {
-			info("%d waiting threads: ", nwaiting);
+			info("%d updated threads: ", nupdates);
 			show_timing(&start_time, &parsing_time, &check_time, &boost_time);
+			info("%d threads watching; %d threads boosting\n",
+			     num_tasks_in_list(watching), num_tasks_in_list(boosting));
 		}
 
 		/*

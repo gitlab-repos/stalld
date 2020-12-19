@@ -108,6 +108,11 @@ static inline boolean list_has_tasks(struct task_list *l)
 	return false;
 }
 
+static inline boolean list_is_empty(struct task_list *l)
+{
+	return (list_has_tasks(l) == false);
+}
+
 static inline struct task_info *get_list_head(struct task_list *l)
 {
 	if (l)
@@ -117,7 +122,6 @@ static inline struct task_info *get_list_head(struct task_list *l)
 
 static inline void set_list_head(struct task_list *l, struct task_info *t)
 {
-	
 	if (l)
 		l->head = t;
 	if (t)
@@ -139,6 +143,17 @@ static inline void init_list_head(struct task_list *l)
 	}
 }
 
+static inline void dec_list_count(struct task_list *l)
+{
+	if (l && l->num_tasks) {
+		l->num_tasks--;
+		if (l->num_tasks == 0)
+			l->head = NULL;
+	}
+}
+
+
+
 /*
  * forward function definitions
  */
@@ -153,6 +168,7 @@ void timestamp(struct timespec *t);
 long get_long_from_str(char *start);
 void show_timing(struct timespec *start, struct timespec *parse,
 		 struct timespec *check, struct timespec *boost);
+void show_stats(void);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);
@@ -179,6 +195,8 @@ void restore_policy(struct task_info *task);
 boolean task_is_stalled(struct task_info *task);
 boolean task_finished_boosting(struct task_info *task);
 void free_task_list(struct task_list *list);
+void check_list(struct task_list *list);
+ulong num_tasks_in_list(struct task_list *list);
 
 /*
  * shared variables 
