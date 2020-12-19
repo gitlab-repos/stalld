@@ -199,14 +199,13 @@ struct task_info *find_pid(struct task_list *list, int pid)
  */
 void move_task_to_list(struct task_list *src, struct task_list *dst, int pid)
 {
-	struct task_info *t = remove_pid_from_list(src, pid);
+	struct task_info *t;
 
 	check_list(src);
 	check_list(dst);
-	
 	assert(pid);
 	
-	if (t)
+	if ((t = remove_pid_from_list(src, pid)))
 		add_task_to_list(dst, t);
 }
 

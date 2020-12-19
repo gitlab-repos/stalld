@@ -121,7 +121,7 @@ void check_boost_complete(void)
 	
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
 		boost = &boosting[cpu];
-		if (list_has_tasks(boost) == false)
+		if (list_is_empty(boost))
 			continue;
 
 		/*
