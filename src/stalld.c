@@ -325,9 +325,14 @@ void check_for_stall(int num_updates)
 				struct task_info *tmp = tw;
 				tw = tw->next;
 				move_task_to_list(watch, boost, tmp->pid);
-				if (boost->num_tasks == 1)
+				/*
+				 * if we added the first task to the boost
+				 * list, then go ahead and boost it
+				 */
+				if (get_list_count(boost) == 1)
 					boost_task(tmp);
 			}
+			tw = tw->next;
 		} while(tw && tw != get_list_head(watch));
 	}
 }
