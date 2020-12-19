@@ -537,7 +537,7 @@ int parse_args(int argc, char **argv)
 		static struct option long_options[] = {
 			{"cpu",			required_argument, 0, 'c'},
 			{"log_only",		no_argument,	   0, 'l'},
-			{"verbose",		no_argument,	   0, 'v'},
+			{"verbose",		optional_argument, 0, 'v'},
 			{"log_kmsg",		no_argument,	   0, 'k'},
 			{"log_syslog",		no_argument,	   0, 's'},
 			{"foreground",		no_argument,	   0, 'f'},
@@ -553,7 +553,7 @@ int parse_args(int argc, char **argv)
 		/* getopt_long stores the option index here. */
 		int option_index = 0;
 
-		c = getopt_long(argc, argv, "lvkfhsp:r:d:t:c:",
+		c = getopt_long(argc, argv, "lv::kfhsp:r:d:t:c:",
 				 long_options, &option_index);
 
 		/* Detect the end of the options. */
@@ -570,6 +570,12 @@ int parse_args(int argc, char **argv)
 			break;
 		case 'v':
 			config_verbose = 1;
+			if (optarg) {
+				while(*optarg) {
+					config_verbose++;
+					optarg++;
+				}
+			}
 			config_foreground = 1;
 			break;
 		case 'k':
