@@ -258,11 +258,11 @@ void check_for_stall(int num_updates)
 		 * if there are no tasks in the update
 		 * list then clean up
 		 */
-		if (list_has_tasks(update) == false) {
+		if (list_is_empty(update)) {
 			/*
 			 * if both lists are null, move on
 			 */
-			if (list_has_tasks(watch) == false)
+			if (list_is_empty(watch))
 				continue;
 			/*
 			 * if there are tasks in the watch list
@@ -281,26 +281,26 @@ void check_for_stall(int num_updates)
 		 * then delete them from the watch list
 		 */
 		if (list_has_tasks(watch)) {
-			struct task_info *t = get_list_head(watch);
+			struct task_info *tw = get_list_head(watch);
 			int pid;
 			do {
-				pid = t->pid;
+				pid = tw->pid;
 				/* 
 				 * if this task from the watch list does
 				 * not have a match in the update list then
 				 * it must have run, so remove it from the watch list
 				 */
 				if (find_pid(update, pid) == NULL) {
-					struct task_info *next = t->next;
+					struct task_info *next = tw->next;
 					struct task_info *tmp = remove_pid_from_list(watch, pid);
 					info("removed task %s from list watch[%d]\n",
 					     tmp->comm, cpu);
 					free_task(tmp);
-					t = list_is_empty(watch) ? NULL : next;
+					tw = list_is_empty(watch) ? NULL : next;
 				}
 				else
-					t = t->next;
-			} while (t && t != get_list_head(watch));
+					tw = tw->next;
+			} while (tw && tw != get_list_head(watch));
 		}
 		/*
 		 * we've removed anything from the watch list that doesn't
@@ -410,7 +410,7 @@ int main(int argc, char **argv)
 			info("%d updated threads: ", nupdates);
 			show_timing(&start_time, &parsing_time, &check_time, &boost_time);
 			info("%d threads watching; %d threads boosting\n",
-			     num_tasks_in_list(watching), num_tasks_in_list(boosting));
+			     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 		}
 
 		/*
