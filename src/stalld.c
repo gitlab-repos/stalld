@@ -12,6 +12,7 @@
  * SPDX-License-Identifier: GPL-2.0
  *
  * Copyright (C) 2020 Red Hat Inc, Daniel Bristot de Oliveira <bristot@redhat.com>
+ * Copyright (C) 2020 Red Hat Inc, Clark Williams <williams@redhat.com>
  *
  */
 
