@@ -43,11 +43,12 @@ struct task_info *alloc_task(void)
 /* 
  * free a task structure
  */
-void free_task(struct task_info *t)
+void free_task(struct task_info *task)
 {
-	if (t != NULL) {
-		memset(t, 0, sizeof(struct task_info));
-		free(t);
+	check_task(task);
+	if (task != NULL) {
+		memset(task, 0, sizeof(struct task_info));
+		free(task);
 	}
 }
 
@@ -69,6 +70,8 @@ struct task_list *alloc_task_list_array(int n)
 /*
  * debugging function to validate the values
  * and state of a list
+ * FIXME: modify this to be conditionally compiled out when
+ *        building for production
  */
 void check_list(struct task_list *list)
 {
@@ -86,6 +89,26 @@ void check_list(struct task_list *list)
 	}
 }		
 
+void check_task(struct task_info *task)
+{
+	if (task == NULL) {
+		warn("check_task: called with NULL task pointer!\n");
+		abort();
+	}
+	if (task->pid == 0) {
+		warn("check_task: called with zero pid!\n");
+		abort();
+	}
+	if (task->next == NULL) {
+		warn("check_task: called with NULL next pointer (pid: %d)\n", task->pid);
+		abort();
+	}
+	if (task->prev == NULL) {
+		warn("check_task: called with NULL prev pointer (pid: %d)\n", task->pid);
+		abort();
+	}
+}
+
 /*
  * add a task to the tail of a list
  */
@@ -94,6 +117,8 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 	struct task_info *t;
 
 	check_list(list);
+	check_task(task);
+	
 	t = get_list_head(list);
 
 	/* 
@@ -116,6 +141,21 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 }
 
 
+void unlink_task_from_list(struct task_list *list, struct task_info *task)
+{
+	check_list(list);
+	check_task(task);
+
+	if (list_is_empty(list)) {
+		warn("unlink_task_from_list: attemping to remove pid %d from empty list\n", task->pid);
+		return;
+	}
+	task->next->prev = task->prev;
+	task->prev->next = task->next;
+	task->next = task->prev = task;
+	dec_list_count(list);
+}
+
 /*
  * remove the task containing 'pid' from the list
  * and return the removed task structure
@@ -127,19 +167,23 @@ struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 	struct task_info *t;
 
 	check_list(list);
-	if (list_has_tasks(list) == false)
-		return NULL;
 	assert(pid);
+
+	if (list_is_empty(list))
+		return NULL;
 
 	t = head = get_list_head(list);
 	do {
 		if (t->pid == pid) {
+			/* 
+			 * if we're removing the head of a list then make
+			 * sure we update the head pointer in the task_list
+			 * (if it's a list of one then dec_list_head() will
+			 *  ensure that it's set to null)
+			 */
 			if (t == head)
-				head = t->next;
-			t->next->prev = t->prev;
-			t->prev->next = t->next;
-			t->next = t->prev = t;
-			dec_list_count(list);
+				set_list_head(list, t->next);
+			unlink_task_from_list(list, t);
 			return t;
 		}
 		t = t->next;
@@ -161,11 +205,8 @@ struct task_info *remove_head_from_list(struct task_list *list)
 	if (t == NULL)
 		return NULL;
 
-	list->head = t->next;
-	t->prev->next = t->next;
-	t->next->prev = t->prev;
-	t->next = t->prev = t;
-	dec_list_count(list);
+	set_list_head(list, t->next);
+	unlink_task_from_list(list, t);
 	return t;
 }
 
@@ -236,6 +277,8 @@ boolean task_is_stalled(struct task_info *task)
 {
 	long delta;
 	
+	check_task(task);
+	
 	if (task == NULL)
 		return false;
 
@@ -252,13 +295,13 @@ boolean task_is_stalled(struct task_info *task)
  * count all the tasks pointed to by all the cpu-specific
  * task lists
  */
-ulong num_tasks_in_list(struct task_list *list)
+ulong num_tasks_in_lists(struct task_list *list)
 {
 	int i;
 	ulong total = 0;
 	
 	for (i = 0; i < config_nr_cpus; i++)
-		total += list[i].num_tasks;
+		total += get_list_count(&list[i]);
 	return total;
 }
 
@@ -267,6 +310,7 @@ ulong num_tasks_in_list(struct task_list *list)
  */
 boolean task_finished_boosting(struct task_info *task)
 {
+	check_task(task);
 	if (task == NULL)
 		return false;
 	return (time(NULL) - task->since) > config_boost_duration;
@@ -280,6 +324,7 @@ int boost_task(struct task_info *task)
 	int retval;
 	struct sched_attr attr;
 
+	check_task(task);
 	if (task == NULL) {
 		warn("boost_task: attempting to boost empty task\n");
 		return -1;
@@ -326,6 +371,7 @@ void restore_policy(struct task_info *task)
 {
 	int retval;
 
+	check_task(task);
 	log_msg ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
