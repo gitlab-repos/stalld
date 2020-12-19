@@ -666,17 +666,45 @@ static unsigned long ns2us(unsigned long nsval)
 	return nsval / 1000;
 }
 
+static ulong max_parse_time = 0;
+static ulong max_stall_check = 0;
+static ulong max_boost_check = 0;
+static ulong max_loop_time = 0;
+
+void show_stats(void) {
+	printf("Max Parsing time : %lu us\n", max_parse_time);
+	printf("Max Stall time : %lu us\n", max_stall_check);
+	printf("Max Boost time : %lu us\n", max_boost_check);
+	printf("Max Loop time : %lu us\n", max_loop_time);
+}
+
 void show_timing(struct timespec *start, struct timespec *parse,
 		 struct timespec *check, struct timespec *boost)
 {
-	if (start != NULL && parse != NULL)
-		printf("parsing: %lu us; ", ns2us(subts(start, parse)));
-	if (parse != NULL && check!= NULL)
-		printf("stall check: %lu us; ", ns2us(subts(parse, check)));
-	if (check != NULL && boost != NULL)
-		printf("boosting: %lu us; ", ns2us(subts(check, boost)));
-	if (start != NULL && boost != NULL)
-		printf("total: %lu us", ns2us(subts(start, boost)));
+	if (start != NULL && parse != NULL) {
+		ulong n = ns2us(subts(start, parse));
+		printf("parsing: %lu us; ", n);
+		if (n > max_parse_time)
+			max_parse_time = n;
+	}
+	if (parse != NULL && check!= NULL) {
+		ulong n = ns2us(subts(parse, check));
+		printf("stall check: %lu us; ", n);
+		if (n > max_stall_check)
+			max_stall_check = n;
+	}
+	if (check != NULL && boost != NULL) {
+		ulong n = ns2us(subts(check, boost));
+		printf("boosting: %lu us; ", n);
+		if (n > max_boost_check)
+			max_boost_check = n;
+	}
+	if (start != NULL && boost != NULL) {
+		ulong n = ns2us(subts(start, boost));
+		printf("total: %lu us", n);
+		if (n > max_loop_time)
+			max_loop_time = n;
+	}
 	printf("\n");
 }
 	       
