@@ -101,16 +101,17 @@ static inline void normalize_timespec(struct timespec *ts)
 }
 
 /* task list helpers */
-static inline boolean list_has_tasks(struct task_list *l)
+static inline int get_list_count(struct task_list *l)
 {
 	if (l)
-		return l->num_tasks != 0;
-	return false;
+		return l->num_tasks;
+	return 0;
 }
 
-static inline boolean list_is_empty(struct task_list *l)
+static inline void set_list_count(struct task_list *l, int count)
 {
-	return (list_has_tasks(l) == false);
+	if (l)
+		l->num_tasks = count;
 }
 
 static inline struct task_info *get_list_head(struct task_list *l)
@@ -151,6 +152,19 @@ static inline void dec_list_count(struct task_list *l)
 			l->head = NULL;
 	}
 }
+
+static inline boolean list_has_tasks(struct task_list *l)
+{
+	if (l)
+		return l->num_tasks != 0;
+	return false;
+}
+
+static inline boolean list_is_empty(struct task_list *l)
+{
+	return (list_has_tasks(l) == false);
+}
+
 
 
 
@@ -196,7 +210,8 @@ boolean task_is_stalled(struct task_info *task);
 boolean task_finished_boosting(struct task_info *task);
 void free_task_list(struct task_list *list);
 void check_list(struct task_list *list);
-ulong num_tasks_in_list(struct task_list *list);
+void check_task(struct task_info *task);
+ulong num_tasks_in_lists(struct task_list *list);
 
 /*
  * shared variables 
