@@ -23,10 +23,17 @@
 #include "stalld.h"
 
 #define TASK_MARKER	"runnable tasks:"
+#define CPU_MARKER	"cpu#"
+#define HDREND_MARKER	"-\n"
 
 static char *sched_debug_buffer = NULL;
 static int sched_debug_buffer_sz = 0;
 
+/* 
+ * initialise the character buffer used to read in the
+ * contents of /proc/sched_debug. 
+ * Note: this buffer can (and will) grow
+ */
 void init_parser_buffers(void)
 {
 	sched_debug_buffer = malloc(BUFFER_SIZE);
@@ -39,6 +46,9 @@ void init_parser_buffers(void)
  * parsing helpers for skipping whitespace and chars
  */
 
+/*
+ * skip non-whitespace characters
+ */
 static inline char *skipchars(char *str)
 {
 	while (*str && !isspace(*str))
@@ -46,6 +56,9 @@ static inline char *skipchars(char *str)
 	return str;
 }
 
+/*
+ * skip whitespace characters
+ */
 static inline char *skipspaces(char *str)
 {
 	while (*str && isspace(*str))
@@ -53,6 +66,9 @@ static inline char *skipspaces(char *str)
 	return str;
 }
 
+/*
+ * skip to the next newline
+ */
 static inline char *nextline(char *str)
 {
 	char *ptr = strchr(str, '\n');
@@ -60,6 +76,9 @@ static inline char *nextline(char *str)
 }
 
 /*
+ * Parse the 'new' (or current) task format for /proc/sched_debug and return one task if it's a runnable
+ * task and not currently scheduled
+ *
  * Example:
  * ' S           task   PID         tree-key  switches  prio     wait-time             sum-exec        sum-sleep'
  * '-----------------------------------------------------------------------------------------------------------'
@@ -151,17 +170,23 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	start = skipspaces(start);
 	start = skipchars(start);
 	
+	/*
+	 * get the context-switch value
+	 */
 	task->ctxsw = strtol(start, &end, 10);
 	
 	start = end;
 	
+	/*
+	 * get the priority (why?)
+	 */
 	task->prio = strtol(start, &end, 10);
 	
+	/*
+	 * time stamp when we saw this task
+	 */
 	task->since = time(NULL);
 	
-	/*
-	 * go to the end and try to find the next occurence.
-	 */
 	start = end;
 	
 	*t = task;
@@ -267,10 +292,12 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 	 * go to the end of the task comm
 	 */
 	start=end;
+
 	/*
 	 * now pick up the pid
 	 */
 	pid = strtol(start, &end, 10);
+
 	/*
 	 * if this pid isn't runnable then
 	 * skip all the rest, move to the 
@@ -290,11 +317,13 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 	 */
 	start = skipspaces(start);
 	start = skipchars(start);
+
 	/*
 	 * pick up the context switch count
 	 */
 	ctxsw = strtol(start, &end, 10);
 	start = end;
+
 	/*
 	 * get the priority
 	 */
@@ -360,6 +389,10 @@ static int read_sched_debug(void)
 	}
 		
 
+	/*
+	 * fill up the parsing buffer with the output from reading /proc/sched_debug
+	 * note that there's logic to dynamically grow the buffer
+	 */
 	do {
 		retval = read(fd, &sched_debug_buffer[position], sched_debug_buffer_sz - position);
 		if (retval < 0) {
@@ -369,10 +402,14 @@ static int read_sched_debug(void)
 
 		position += retval;
 
+		/*
+		 * if the current position is greater than 75% of the current buffer
+		 * size then grow the buffer by doubling its current size
+		 */
 		if (retval && (position > (sched_debug_buffer_sz * 0.75))) {
 			int newsz = sched_debug_buffer_sz * 2;
 			char *tmp = realloc(sched_debug_buffer, newsz);
-			info("resizing sched_debug_buffer from %d to %d bytes\n", sched_debug_buffer_sz, newsz);
+			log_msg("resizing sched_debug_buffer from %d to %d bytes\n", sched_debug_buffer_sz, newsz);
 			if (tmp == NULL) {
 				warn("unable to realloc sched_debug_buffer to %d bytes\n", newsz);
 				errno = ENOMEM;
@@ -395,6 +432,10 @@ out_close_fd:
 
 /*
  * read task state and parse the result
+ * This function updates the 'updating' global variable
+ * with tasks that are in a runnable state but currently not
+ * on a cpu. The 'updating' variable is an array of struct
+ * task_list structures, one for each configured cpu. 
  */
 int get_update(void)
 {
@@ -421,7 +462,7 @@ int get_update(void)
 	/*
 	 * find the first cpu block
 	 */
-	next_cpu_block = strstr(start, "cpu#");
+	next_cpu_block = strstr(start, CPU_MARKER);
 	if (start == NULL) {
 		warn("invalid buffer (partial read from /proc/sched_debug?)\n");
 		return 0;
@@ -430,7 +471,7 @@ int get_update(void)
 	/* loop through the buffer, processing each cpu block listed */
 	while (more_cpus && running) {
 	
-		start = next_cpu_block + strlen("cpu#");
+		start = next_cpu_block + strlen(CPU_MARKER);
 		
 		/* 
 		 * save the cpu number
@@ -450,7 +491,7 @@ int get_update(void)
 		 * find the next cpu block so we can null terminate
 		 * what we're about to parse
 		 */
-		next_cpu_block = strstr(start, "cpu#");
+		next_cpu_block = strstr(start, CPU_MARKER);
 		if (next_cpu_block == NULL)
 			more_cpus = false;
 		else
@@ -459,12 +500,12 @@ int get_update(void)
 		/* 
 		 * move past the task header lines
 		 */
-		start = strstr(start, "-\n");
+		start = strstr(start, HDREND_MARKER);
 		if (start == NULL) {
 			warn("incomplete read of /proc/sched_debuginfo");
 			return 0;
 		}
-		start += strlen("-\n");
+		start += strlen(HDREND_MARKER);
 
 		/*
 		 * now parse the tasks
