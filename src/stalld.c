@@ -131,7 +131,7 @@ void check_boost_complete(void)
 		 */
 		if (task_finished_boosting(get_list_head(boost))) {
 			t = remove_head_from_list(boost);
-			restore_policy(t);
+			deboost_task(t);
 			free_task(t);
 			/* if we still have tasks to boost, start the next */
 			if (list_has_tasks(boost))
@@ -324,7 +324,7 @@ void check_for_stall(int num_updates)
 				struct task_list *boost = &boosting[cpu];
 				struct task_info *tmp = tw;
 				tw = tw->next;
-				move_task_to_list(watch, boost, tmp->pid);
+				move_task_to_list(watch, boost, tmp);
 				/*
 				 * if we added the first task to the boost
 				 * list, then go ahead and boost it

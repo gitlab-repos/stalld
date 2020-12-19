@@ -81,6 +81,7 @@ struct task_info {
 	int ctxsw;
 	time_t since;
 	struct sched_attr attr;
+	boolean boosting;
 	char comm[COMM_SIZE+1];
 };
 
@@ -201,11 +202,12 @@ void free_task(struct task_info *t);
 struct task_list *alloc_task_list_array(int n);
 void add_task_to_list(struct task_list *list, struct task_info *task);
 struct task_info *remove_pid_from_list(struct task_list *list, int pid);
+struct task_info *remove_task_from_list(struct task_list *list, struct task_info *task);
 struct task_info *remove_head_from_list(struct task_list *list);
 struct task_info *find_pid(struct task_list *list, int pid);
-void move_task_to_list(struct task_list *src, struct task_list *dst, int pid);
+void move_task_to_list(struct task_list *src, struct task_list *dst, struct task_info *task);
 int boost_task(struct task_info *task);
-void restore_policy(struct task_info *task);
+void deboost_task(struct task_info *task);
 boolean task_is_stalled(struct task_info *task);
 boolean task_finished_boosting(struct task_info *task);
 void free_task_list(struct task_list *list);

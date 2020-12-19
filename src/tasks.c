@@ -192,6 +192,34 @@ struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 }
 
 /*
+ * if task is in list, remove it from the list and return it
+ * otherwise return NULL
+ */
+struct task_info *remove_task_from_list(struct task_list *list, struct task_info *task)
+{
+	struct task_info *t;
+	struct task_info *head;
+
+	check_list(list);
+	check_task(task);
+
+	if (list_is_empty(list))
+		return NULL;
+	
+	t = head = get_list_head(list);
+	do {
+		if (t == task) {
+			if (t == head)
+				set_list_head(list, t->next);
+			unlink_task_from_list(list, t);
+			return t;
+		}
+		t = t->next;
+	} while (t != head);
+	return NULL;
+}
+
+/*
  * remove the task at the head of the list and return it
  */
 
@@ -238,15 +266,15 @@ struct task_info *find_pid(struct task_list *list, int pid)
 /*
  * move task containing pid from src list to dst list
  */
-void move_task_to_list(struct task_list *src, struct task_list *dst, int pid)
+void move_task_to_list(struct task_list *src, struct task_list *dst, struct task_info *task)
 {
 	struct task_info *t;
 
 	check_list(src);
 	check_list(dst);
-	assert(pid);
+	check_task(task);
 	
-	if ((t = remove_pid_from_list(src, pid)))
+	if ((t = remove_task_from_list(src, task)))
 		add_task_to_list(dst, t);
 }
 
@@ -313,6 +341,11 @@ boolean task_finished_boosting(struct task_info *task)
 	check_task(task);
 	if (task == NULL)
 		return false;
+	if (task->boosting == false) {
+		warn("task_finished_boosting: called on task with boosting not set: %s (%d)\n",
+			task->comm, task->pid);
+		return true;
+	}
 	return (time(NULL) - task->since) > config_boost_duration;
 }
 
@@ -330,6 +363,10 @@ int boost_task(struct task_info *task)
 		return -1;
 	}
 
+	if (task->boosting) {
+		warn("boost_task: attempt to boost task already boosting (%s(%d))\n", task->comm, task->pid);
+		return -1;
+	}
 	/*
 	 * mark the start time of the boost
 	 */
@@ -360,6 +397,7 @@ int boost_task(struct task_info *task)
 		warn("boost_task: failed to boost pid %d: %s\n", task->pid, strerror(errno));
 		return retval;
 	}
+	task->boosting = true;
 	return retval;
 }
 
@@ -367,14 +405,19 @@ int boost_task(struct task_info *task)
  * restore a boosted task to its previous scheduling policy
  * (this stops the boost)
  */
-void restore_policy(struct task_info *task)
+void deboost_task(struct task_info *task)
 {
 	int retval;
 
 	check_task(task);
+	if (task->boosting == false) {
+		warn("deboost_task: trying to deboost a task not boosting: %s (%d)\n", task->comm, task->pid);
+		return;
+	}
 	log_msg ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
-		warn("restore_policy: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
+		warn("deboost_task: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
+	task->boosting = false;
 }
 
