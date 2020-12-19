@@ -86,6 +86,9 @@ void check_list(struct task_list *list)
 	}
 }		
 
+/*
+ * add a task to the tail of a list
+ */
 void add_task_to_list(struct task_list *list, struct task_info *task)
 {
 	struct task_info *t;
@@ -113,6 +116,11 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 }
 
 
+/*
+ * remove the task containing 'pid' from the list
+ * and return the removed task structure
+ */
+
 struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 {
 	struct task_info *head;
@@ -139,6 +147,10 @@ struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 	return NULL;
 }
 
+/*
+ * remove the task at the head of the list and return it
+ */
+
 struct task_info *remove_head_from_list(struct task_list *list)
 {
 	struct task_info *t;
@@ -160,6 +172,7 @@ struct task_info *remove_head_from_list(struct task_list *list)
 /*
  * search list for pid and return a pointer
  * to the task structure or NULL if not found
+ * no modification to the list
  */
 struct task_info *find_pid(struct task_list *list, int pid)
 {
@@ -217,7 +230,9 @@ void free_task_list(struct task_list *list)
 	init_list_head(list);
 }
 
-/* see if a task is stalled */
+/* 
+ * return true if a task is stalled 
+*/
 boolean task_is_stalled(struct task_info *task)
 {
 	long delta;
@@ -234,6 +249,10 @@ boolean task_is_stalled(struct task_info *task)
 	return false;
 }
 
+/*
+ * count all the tasks pointed to by all the cpu-specific
+ * task lists
+ */
 ulong num_tasks_in_list(struct task_list *list)
 {
 	int i;
@@ -244,7 +263,9 @@ ulong num_tasks_in_list(struct task_list *list)
 	return total;
 }
 
-/* check to see if the boost period for a task is complete */
+/* 
+ * check to see if the boost period for a task is complete 
+ */
 boolean task_finished_boosting(struct task_info *task)
 {
 	if (task == NULL)
@@ -252,6 +273,9 @@ boolean task_finished_boosting(struct task_info *task)
 	return (time(NULL) - task->since) > config_boost_duration;
 }
 
+/*
+ * start the boost sequence for a task
+ */
 int boost_task(struct task_info *task)
 {
 	int retval;
@@ -286,7 +310,7 @@ int boost_task(struct task_info *task)
 	attr.sched_runtime = config_dl_runtime;
 	attr.sched_period = config_dl_period;
 	attr.sched_deadline = config_dl_period;
-	info("boosting task %s (pid: %d)\n", task->comm, task->pid);
+	log_msg("boosting task %s (pid: %d)\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &attr, 0);
 	if (retval < 0) {
 		warn("boost_task: failed to boost pid %d: %s\n", task->pid, strerror(errno));
@@ -295,11 +319,15 @@ int boost_task(struct task_info *task)
 	return retval;
 }
 
+/*
+ * restore a boosted task to its previous scheduling policy
+ * (this stops the boost)
+ */
 void restore_policy(struct task_info *task)
 {
 	int retval;
 
-	info ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
+	log_msg ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
 		warn("restore_policy: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
