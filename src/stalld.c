@@ -217,17 +217,32 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 
 	while (list_has_tasks(update)) {
 		tu = remove_head_from_list(update);
-		assert(tu->pid);
-		tw = find_pid(watch, tu->pid);
+		check_task(tu);
 
-		/* if pid is not in the watching list, put it there */
+		tw = find_pid(watch, tu->pid);
+		/* 
+		 * if pid is not in the watching list, put it there
+		 */
 		if (tw == NULL) {
 			tu->since = time(NULL);
 			add_task_to_list(watch, tu);
+			info("added task %s (%d) to watch list\n", tu->comm, tu->pid);
+			continue;
 		}
 		else {
-			/* update tw context switch count */
-			tw->ctxsw = tu->ctxsw;
+			/*
+			 * if the update task has more context switches
+			 * than the watched task entry, then it has run
+			 * since being placed on the watch list and 
+			 * is not stalled. Remove them both
+			 */
+			if (tu->ctxsw > tw->ctxsw) {
+				tw = remove_task_from_list(watch, tw);
+				free_task(tw);
+				free_task(tu);
+				info("removed task %s (%d) from watch_list\n", tw->comm, tw->pid);
+				continue;
+			}
 			info("updated task %s (%d) on watch list\n", tw->comm, tw->pid);
 		}
 	}
