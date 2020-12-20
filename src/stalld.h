@@ -182,7 +182,8 @@ void timestamp(struct timespec *t);
 
 long get_long_from_str(char *start);
 void show_timing(struct timespec *start, struct timespec *parse,
-		 struct timespec *check, struct timespec *boost);
+		 struct timespec *apply, struct timespec *check,
+		 struct timespec *boost);
 void show_stats(void);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);

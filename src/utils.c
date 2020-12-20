@@ -673,19 +673,22 @@ static unsigned long ns2us(unsigned long nsval)
 }
 
 static ulong max_parse_time = 0;
+static ulong max_apply_time = 0;
 static ulong max_stall_check = 0;
 static ulong max_boost_check = 0;
 static ulong max_loop_time = 0;
 
 void show_stats(void) {
 	printf("Max Parsing time : %lu us\n", max_parse_time);
+	printf("Max Apply time: %lu us\n", max_apply_time);
 	printf("Max Stall time : %lu us\n", max_stall_check);
 	printf("Max Boost time : %lu us\n", max_boost_check);
 	printf("Max Loop time : %lu us\n", max_loop_time);
 }
 
 void show_timing(struct timespec *start, struct timespec *parse,
-		 struct timespec *check, struct timespec *boost)
+		 struct timespec *apply, struct timespec *check,
+		 struct timespec *boost)
 {
 	if (start != NULL && parse != NULL) {
 		ulong n = ns2us(subts(start, parse));
@@ -693,7 +696,13 @@ void show_timing(struct timespec *start, struct timespec *parse,
 		if (n > max_parse_time)
 			max_parse_time = n;
 	}
-	if (parse != NULL && check!= NULL) {
+	if (parse != NULL && apply != NULL) {
+		ulong n = ns2us(subts(parse, apply));
+		printf("applying: %lu us; ", n);
+		if (n > max_apply_time)
+			max_apply_time = n;
+	}
+	if (apply != NULL && check != NULL) {
 		ulong n = ns2us(subts(parse, check));
 		printf("stall check: %lu us; ", n);
 		if (n > max_stall_check)

@@ -101,6 +101,7 @@ struct task_list *updating;   /* threads from /proc/sched_debug */
  */
 struct timespec start_time;
 struct timespec parsing_time;
+struct timespec apply_time;
 struct timespec check_time;
 struct timespec boost_time;
 struct timespec end_time;
@@ -209,7 +210,7 @@ void set_work_policy(void)
 	info("policy set to deadline\n");
 }
 
-void apply_task_updates(struct task_list *watch, struct task_list *update)
+static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 {
 	struct task_info *tw, *tu;
 
@@ -234,28 +235,29 @@ void apply_task_updates(struct task_list *watch, struct task_list *update)
 		}
 	}
 }
-		
+
 /*
- * update the watching list with the updates, then
- * see if any task has crossed the starving threshold
- * and move it to the boost list if so
- */
-void check_for_stall(int num_updates)
+ * update the watching list with the updates
+ */		
+void apply_updates(int num_updates)
 {
 	int cpu;
-	struct task_info *tw;
 	struct task_list *update, *watch;
 
+	if (num_updates == 0)
+		return;
 	/*
 	 * if there are updates, loop through the cpu list
-	 * and apply them to the waiting list
+	 * and apply them to the watching list
 	 */
-	for (cpu = 0; (num_updates > 0) && (cpu < config_nr_cpus); cpu++) {
+	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
+
 		update = &updating[cpu];
 		check_list(update);
 
 		watch = &watching[cpu];
 		check_list(watch);
+
 		/*
 		 * if there are no tasks in the update
 		 * list then clean up
@@ -272,7 +274,7 @@ void check_for_stall(int num_updates)
 			 * the watched tasks have run, so free the
 			 * watch list
 			 */
-			info("check_for_stall: no updates, clearing watch list\n");
+			info("apply_updates: no updates, clearing watch list\n");
 			free_task_list(watch);
 			continue;
 		}
@@ -295,7 +297,7 @@ void check_for_stall(int num_updates)
 				if (find_pid(update, pid) == NULL) {
 					struct task_info *next = tw->next;
 					struct task_info *tmp = remove_pid_from_list(watch, pid);
-					info("removed task %s from list watch[%d]\n",
+					info("apply_updates: removed task %s from list watch[%d]\n",
 					     tmp->comm, cpu);
 					free_task(tmp);
 					tw = list_is_empty(watch) ? NULL : next;
@@ -306,11 +308,22 @@ void check_for_stall(int num_updates)
 		}
 		/*
 		 * we've removed anything from the watch list that doesn't
-		 * have an update. Now apply the update
+		 * have an update. Now apply the update for this cpu
 		 */
-		apply_task_updates(watch, update);
+		apply_cpu_updates(watch, update);
 		free_task_list(update);
 	}
+}
+
+/*
+ * see if any task has crossed the starving threshold
+ * and move it to the boost list if so
+ */
+void check_for_stall(int num_updates)
+{
+	int cpu;
+	struct task_info *tw;
+	struct task_list *watch;
 	
 	/*
 	 * all updates applied so now see if anthing has crossed
@@ -425,6 +438,12 @@ int main(int argc, char **argv)
 		nupdates = get_update();
 		timestamp(&parsing_time);
 
+		/*
+		 * apply the updates to the watch list
+		 */
+		 apply_updates(nupdates);
+		 timestamp(&apply_time);
+
 		/* 
 		 * now check for any stalled threads from the update
 		 * see if any of the threads we are watching need boosting
@@ -442,7 +461,7 @@ int main(int argc, char **argv)
 		/* display time vals */
 		if (config_verbose && interval-- <= 0) {
 			info("%d updated threads: ", nupdates);
-			show_timing(&start_time, &parsing_time, &check_time, &boost_time);
+			show_timing(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
 			interval = REPORT_INTERVAL;
 		}
 		info("watch count: %d; boost count: %d\n",
