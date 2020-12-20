@@ -214,6 +214,7 @@ void free_task_list(struct task_list *list);
 void check_list(struct task_list *list);
 void check_task(struct task_info *task);
 ulong num_tasks_in_lists(struct task_list *list);
+boolean task_exists(struct task_info *task);
 
 /*
  * shared variables 

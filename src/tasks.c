@@ -121,6 +121,15 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 	
 	t = get_list_head(list);
 
+	/*
+	 * check to ensure that we don't do duplicate adds
+	 */
+	if (find_pid(list, task->pid)) {
+		warn("add_task_to_list: duplicate add attempt for %s(%s) on %s\n",
+		     task->comm, task->pid, list->name);
+		free_task(task);
+	}
+
 	/* 
 	 * if the list is empty
 	 * set the head pointer and count
@@ -363,6 +372,11 @@ int boost_task(struct task_info *task)
 		return -1;
 	}
 
+	if (task_exists(task) == false) {
+		warn("boost_task: dead task: %s (%d)\n", task->comm, task->pid);
+		return -1;
+	}
+
 	if (task->boosting) {
 		warn("boost_task: attempt to boost task already boosting (%s(%d))\n", task->comm, task->pid);
 		return -1;
@@ -410,6 +424,11 @@ void deboost_task(struct task_info *task)
 	int retval;
 
 	check_task(task);
+	if (task_exists(task) == false) {
+		warn("deboost_task: dead task %s (%d)\n", task->comm, task->pid);
+		return;
+	}
+
 	if (task->boosting == false) {
 		warn("deboost_task: trying to deboost a task not boosting: %s (%d)\n", task->comm, task->pid);
 		return;
@@ -421,3 +440,15 @@ void deboost_task(struct task_info *task)
 	task->boosting = false;
 }
 
+boolean task_exists(struct task_info *task)
+{
+	char buffer[256];
+	struct stat statbuf;
+
+	check_task(task);
+
+	sprintf(buffer, "/proc/%d/cmdline", task->pid);
+	if (stat(buffer, &statbuf) == -1)
+		return false;
+	return true;
+}

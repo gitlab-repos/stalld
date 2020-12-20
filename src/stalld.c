@@ -227,9 +227,11 @@ void apply_task_updates(struct task_list *watch, struct task_list *update)
 			tu->since = time(NULL);
 			add_task_to_list(watch, tu);
 		}
-		else
+		else {
 			/* update tw context switch count */
 			tw->ctxsw = tu->ctxsw;
+			info("updated task %s (%d) on watch list\n", tw->comm, tw->pid);
+		}
 	}
 }
 		
@@ -320,6 +322,23 @@ void check_for_stall(int num_updates)
 			continue;
 		tw = get_list_head(watch);
 		do {
+			/* 
+			 * everywhere else we can ignore the
+			 * potential race of a task exit, but
+			 * here we have to check because we might
+			 * actually act on a task and try to boost it
+			 */
+			if (task_exists(tw) == false) {
+				struct task_info *next = tw->next;
+				if (next == tw)
+					next = NULL;
+				info("check_for_stall: removing dead task from watch: %s (%s)\n",
+				     tw->comm, tw->pid);
+				tw = remove_task_from_list(watch, tw);
+				free_task(tw);
+				tw = next;
+				continue;
+			}
 			if (task_is_stalled(tw)) {
 				struct task_list *boost = &boosting[cpu];
 				struct task_info *tmp = tw;
@@ -332,15 +351,19 @@ void check_for_stall(int num_updates)
 				if (get_list_count(boost) == 1)
 					boost_task(tmp);
 			}
-			tw = tw->next;
+			else
+				tw = tw->next;
 		} while(tw && tw != get_list_head(watch));
 	}
 }
 
+#define REPORT_INTERVAL 5
+
 int main(int argc, char **argv)
 {
 	int nupdates;
-	
+	int interval = 1;
+
 	/*
 	 * handle the command line arguments
 	 */
@@ -392,7 +415,13 @@ int main(int argc, char **argv)
 	 * work loop
 	 */
 	while (running) {
+		/* mark the loop start time */
 		timestamp(&start_time);
+
+		/* 
+		 * read the contents of /proc/sched_debug
+		 * and create a list of runnable tasks
+		 */
 		nupdates = get_update();
 		timestamp(&parsing_time);
 
@@ -411,12 +440,13 @@ int main(int argc, char **argv)
 		timestamp(&boost_time);
 
 		/* display time vals */
-		if (config_verbose) {
+		if (config_verbose && interval-- <= 0) {
 			info("%d updated threads: ", nupdates);
 			show_timing(&start_time, &parsing_time, &check_time, &boost_time);
-			info("%d threads watching; %d threads boosting\n",
-			     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
+			interval = REPORT_INTERVAL;
 		}
+		info("watch count: %d; boost count: %d\n",
+		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 
 		/*
 		 * yield for the next period
