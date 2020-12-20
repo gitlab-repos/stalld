@@ -268,11 +268,13 @@ void apply_updates(int num_updates)
 	 */
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
 
-		if (should_monitor(cpu) == false)
-			continue;
-
 		update = &updating[cpu];
 		check_list(update);
+
+		if (should_monitor(cpu) == false) {
+			free_task_list(update);
+			continue;
+		}
 
 		watch = &watching[cpu];
 		check_list(watch);
