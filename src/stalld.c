@@ -169,8 +169,11 @@ void init_buffers(void)
 
 	for(i = 0; i < config_nr_cpus; i++) {
 		watching[i].name = watchname;
+		watching[i].cpu = i;
 		updating[i].name = updatename;
+		updating[i].cpu = i;
 		boosting[i].name = boostname;
+		boosting[i].cpu = i;
 	}
 	/* allocate parser memory */
 	init_parser_buffers();
