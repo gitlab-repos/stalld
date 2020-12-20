@@ -162,11 +162,11 @@ void warn(const char *fmt, ...)
 /*
  * print an informational message if config_verbose is true
  */
-void info(const char *fmt, ...)
+void info(int level, const char *fmt, ...)
 {
 	va_list ap;
 
-	if (config_verbose) {
+	if (level <= config_verbose) {
 		va_start(ap, fmt);
 		vfprintf(stderr, fmt, ap);
 		va_end(ap);
@@ -396,14 +396,14 @@ int setup_hr_tick(void)
 }
 
 
-int should_monitor(int cpu)
+boolean should_monitor(int cpu)
 {
 	if (config_monitor_all_cpus)
-		return 1;
+		return true;
 	if (config_monitored_cpus[cpu])
-		return 1;
+		return true;
 
-	return 0;
+	return false;
 }
 
 /*
@@ -679,47 +679,47 @@ static ulong max_boost_check = 0;
 static ulong max_loop_time = 0;
 
 void show_stats(void) {
-	printf("Max Parsing time : %lu us\n", max_parse_time);
-	printf("Max Apply time: %lu us\n", max_apply_time);
-	printf("Max Stall time : %lu us\n", max_stall_check);
-	printf("Max Boost time : %lu us\n", max_boost_check);
-	printf("Max Loop time : %lu us\n", max_loop_time);
+	printf("max parse: %lu us, ", max_parse_time);
+	printf("max apply: %lu us, ", max_apply_time);
+	printf("max stall: %lu us, ", max_stall_check);
+	printf("max boost: %lu us, ", max_boost_check);
+	printf("max loop: %lu us\n", max_loop_time);
 }
 
-void show_timing(struct timespec *start, struct timespec *parse,
-		 struct timespec *apply, struct timespec *check,
-		 struct timespec *boost)
+void update_stats(struct timespec *start, struct timespec *parse,
+		  struct timespec *apply, struct timespec *check,
+		  struct timespec *boost)
 {
 	if (start != NULL && parse != NULL) {
 		ulong n = ns2us(subts(start, parse));
-		printf("parsing: %lu us; ", n);
+		info(3, "parsing: %lu us; ", n);
 		if (n > max_parse_time)
 			max_parse_time = n;
 	}
 	if (parse != NULL && apply != NULL) {
 		ulong n = ns2us(subts(parse, apply));
-		printf("applying: %lu us; ", n);
+		info(3, "applying: %lu us; ", n);
 		if (n > max_apply_time)
 			max_apply_time = n;
 	}
 	if (apply != NULL && check != NULL) {
 		ulong n = ns2us(subts(parse, check));
-		printf("stall check: %lu us; ", n);
+		info(3, "stall check: %lu us; ", n);
 		if (n > max_stall_check)
 			max_stall_check = n;
 	}
 	if (check != NULL && boost != NULL) {
 		ulong n = ns2us(subts(check, boost));
-		printf("boosting: %lu us; ", n);
+		info(3, "boosting: %lu us; ", n);
 		if (n > max_boost_check)
 			max_boost_check = n;
 	}
 	if (start != NULL && boost != NULL) {
 		ulong n = ns2us(subts(start, boost));
-		printf("total: %lu us", n);
+		info(3, "total: %lu us", n);
 		if (n > max_loop_time)
 			max_loop_time = n;
 	}
-	printf("\n");
+	info(3, "\n");
 }
 	       

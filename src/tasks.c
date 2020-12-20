@@ -146,7 +146,7 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 		task->prev = t->prev;
 		t->prev = task;
 	}
-	info("added task %s(%d) to list %s[%d]\n", task->comm, task->pid, list->name, list->cpu);
+	info(2, "added task %s(%d) to list %s[%d]\n", task->comm, task->pid, list->name, list->cpu);
 }
 
 
@@ -321,7 +321,7 @@ boolean task_is_stalled(struct task_info *task)
 
 	delta = time(NULL) - task->since;
 	if (delta > config_starving_threshold) {
-		info("task %d (%s) has starved for %ld seconds (threshold: %d)\n",
+		info(1, "task %d (%s) has starved for %ld seconds (threshold: %d)\n",
 		     task->pid, task->comm, delta, config_starving_threshold);
 		return true;
 	}
@@ -338,7 +338,8 @@ ulong num_tasks_in_lists(struct task_list *list)
 	ulong total = 0;
 	
 	for (i = 0; i < config_nr_cpus; i++)
-		total += get_list_count(&list[i]);
+		if (should_monitor(i))
+			total += get_list_count(&list[i]);
 	return total;
 }
 
@@ -438,20 +439,24 @@ void deboost_task(struct task_list *boost_list)
 		return;
 	
 	if (task->boosting == false) {
-		warn("deboost_task: trying to deboost a task not boosting: %s (%d)\n", task->comm, task->pid);
+		warn("deboost_task: trying to deboost a task not boosting: %s (%d)\n",
+		     task->comm, task->pid);
 		abort();
 	}
 
 	if (task_exists(task) == false) {
-		info("deboost_task: dead task %s (%d)\n", task->comm, task->pid);
+		info(2, "deboost_task: dead task %s (%d) on boost[%d]\n",
+		     task->comm, task->pid, boost_list->cpu);
 		free_task(task);
 		return;
 	}
 
-	log_msg ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
+	log_msg ("task %s(pid:%d) completed boost on cpu%d, restoring policy\n",
+		 task->comm, task->pid, boost_list->cpu);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
-		warn("deboost_task: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
+		warn("deboost_task: failed to restore policy for pid: %d: %s on cpu%d\n",
+		     task->pid, strerror(errno), boost_list->cpu);
 	free_task(task);
 }
 

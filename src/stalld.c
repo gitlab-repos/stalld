@@ -120,6 +120,10 @@ void check_boost_complete(void)
 	struct task_list *boost;
 	
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
+
+		if (should_monitor(cpu) == false)
+			continue;
+
 		boost = &boosting[cpu];
 		if (list_is_empty(boost))
 			continue;
@@ -179,9 +183,6 @@ void init_buffers(void)
 void wait_for_next_period (void)
 {
 	sched_yield();
-
-	// FIXME! This is for initial debugging only!
-//	sleep(5);
 }
 
 /*
@@ -204,7 +205,7 @@ void set_work_policy(void)
 	if (retval < 0)
 		die("setting stalld policy to deadline failed: %s\n",
 		    strerror(errno));
-	info("policy set to deadline\n");
+	info(1, "policy set to deadline\n");
 }
 
 static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
@@ -226,7 +227,8 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 		if (tw == NULL) {
 			tu->since = time(NULL);
 			add_task_to_list(watch, tu);
-			info("added task %s (%d) to watch list\n", tu->comm, tu->pid);
+			info(2, "added task %s (%d) to watch[%d]\n",
+			     tu->comm, tu->pid, watch->cpu);
 			continue;
 		}
 		else {
@@ -240,10 +242,12 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 				tw = remove_task_from_list(watch, tw);
 				free_task(tw);
 				free_task(tu);
-				info("removed task %s (%d) from watch_list\n", tw->comm, tw->pid);
+				info(2, "removed task %s (%d) from watch[%d] (context switches)\n",
+				     tw->comm, tw->pid, watch->cpu);
 				continue;
 			}
-			info("updated task %s (%d) on watch list\n", tw->comm, tw->pid);
+			info(2, "updated task %s (%d) on watch[%d]\n",
+			     tw->comm, tw->pid, watch->cpu);
 		}
 	}
 }
@@ -263,6 +267,9 @@ void apply_updates(int num_updates)
 	 * and apply them to the watching list
 	 */
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
+
+		if (should_monitor(cpu) == false)
+			continue;
 
 		update = &updating[cpu];
 		check_list(update);
@@ -286,7 +293,7 @@ void apply_updates(int num_updates)
 			 * the watched tasks have run, so free the
 			 * watch list
 			 */
-			info("apply_updates: no updates, clearing watch list\n");
+			info(2, "apply_updates: no updates, clearing watch[%d]\n", watch->cpu);
 			free_task_list(watch);
 			continue;
 		}
@@ -309,7 +316,7 @@ void apply_updates(int num_updates)
 				if (find_pid(update, pid) == NULL) {
 					struct task_info *next = tw->next;
 					struct task_info *tmp = remove_pid_from_list(watch, pid);
-					info("apply_updates: removed task %s from list watch[%d]\n",
+					info(2, "apply_updates: removed task %s from watch[%d] (no update)\n",
 					     tmp->comm, cpu);
 					free_task(tmp);
 					tw = list_is_empty(watch) ? NULL : next;
@@ -342,6 +349,10 @@ void check_for_stall(int num_updates)
 	 * the stall threshold
 	 */
 	for (cpu = 0;  cpu < config_nr_cpus; cpu++) {
+
+		if (should_monitor(cpu) == false)
+			continue;
+
 		watch = &watching[cpu];
 		if (list_has_tasks(watch) == false)
 			continue;
@@ -357,9 +368,9 @@ void check_for_stall(int num_updates)
 				struct task_info *next = tw->next;
 				if (next == tw)
 					next = NULL;
-				info("check_for_stall: removing dead task from watch: %s (%s)\n",
-				     tw->comm, tw->pid);
 				tw = remove_task_from_list(watch, tw);
+				info(2, "check_for_stall: removed dead task from watch[%d]: %s (%s)\n",
+				     watch->cpu, tw->comm, tw->pid);
 				free_task(tw);
 				tw = next;
 				continue;
@@ -472,13 +483,14 @@ int main(int argc, char **argv)
 		check_boost_complete();
 		timestamp(&boost_time);
 
+		update_stats(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
+
 		/* display time vals */
 		if (config_verbose && interval-- <= 0) {
-			info("%d updated threads: ", nupdates);
-			show_timing(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
+			show_stats();
 			interval = REPORT_INTERVAL;
 		}
-		info("watch count: %d; boost count: %d\n",
+		info(2, "Watching: %d; Boosting: %d\n",
 		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 
 		/*
@@ -492,3 +504,4 @@ int main(int argc, char **argv)
 
 	exit(0);
 }
+

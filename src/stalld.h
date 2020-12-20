@@ -175,21 +175,21 @@ static inline boolean list_is_empty(struct task_list *l)
 
 void die(const char *fmt, ...);
 void warn(const char *fmt, ...);
-void info(const char *fmt, ...);
+void info(int level, const char *fmt, ...);
 void log_msg(const char *fmt, ...);
 void timestamp(struct timespec *t);
 
 
 long get_long_from_str(char *start);
-void show_timing(struct timespec *start, struct timespec *parse,
-		 struct timespec *apply, struct timespec *check,
-		 struct timespec *boost);
+void update_stats(struct timespec *start, struct timespec *parse,
+		  struct timespec *apply, struct timespec *check,
+		  struct timespec *boost);
 void show_stats(void);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);
 int setup_hr_tick(void);
-int should_monitor(int cpu);
+boolean should_monitor(int cpu);
 void usage(const char *fmt, ...);
 void write_pidfile(void);
 int parse_args(int argc, char **argv);
