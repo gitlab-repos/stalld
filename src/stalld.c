@@ -353,6 +353,8 @@ void check_for_stall(int num_updates)
 				struct task_list *boost = &boosting[cpu];
 				struct task_info *tmp = tw;
 				tw = tw->next;
+				if (tw == tmp)
+					tw = NULL;
 				move_task_to_list(watch, boost, tmp);
 				/*
 				 * if we added the first task to the boost
@@ -360,9 +362,9 @@ void check_for_stall(int num_updates)
 				 */
 				if (get_list_count(boost) == 1)
 					boost_task(boost);
+				continue;
 			}
-			else
-				tw = tw->next;
+			tw = tw->next;
 		} while(tw && tw != get_list_head(watch));
 	}
 }
