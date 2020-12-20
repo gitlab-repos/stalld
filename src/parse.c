@@ -113,12 +113,12 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	}
 
 	/*
-	 * Skip '\n R'
+	 * Skip 'R'
 	 */
-	start = &start[3];
+	start = skipchars(start);
 	
 	/*
-	 * skip the spaces.
+	 * skip the start of the comm field
 	 */
 	start = skipspaces(start);
 	
