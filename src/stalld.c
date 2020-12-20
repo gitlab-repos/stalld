@@ -117,7 +117,6 @@ struct timespec end_time;
 void check_boost_complete(void)
 {
 	int cpu;
-	struct task_info *t;
 	struct task_list *boost;
 	
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
@@ -131,12 +130,10 @@ void check_boost_complete(void)
 		 * previous scheduling policy
 		 */
 		if (task_finished_boosting(get_list_head(boost))) {
-			t = remove_head_from_list(boost);
-			deboost_task(t);
-			free_task(t);
+			deboost_task(boost);
 			/* if we still have tasks to boost, start the next */
 			if (list_has_tasks(boost))
-				boost_task(get_list_head(boost));
+				boost_task(boost);
 		}
 	}
 }
@@ -362,7 +359,7 @@ void check_for_stall(int num_updates)
 				 * list, then go ahead and boost it
 				 */
 				if (get_list_count(boost) == 1)
-					boost_task(tmp);
+					boost_task(boost);
 			}
 			else
 				tw = tw->next;

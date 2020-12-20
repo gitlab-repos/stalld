@@ -359,28 +359,34 @@ boolean task_finished_boosting(struct task_info *task)
 }
 
 /*
- * start the boost sequence for a task
+ * start the boost sequence for a cpu list
+ * note that we only boost one task (the head) of a cpu list
  */
-int boost_task(struct task_info *task)
+int boost_task(struct task_list *boost_list)
 {
 	int retval;
 	struct sched_attr attr;
-
-	check_task(task);
-	if (task == NULL) {
-		warn("boost_task: attempting to boost empty task\n");
-		return -1;
-	}
+	struct task_info *task;
+	
+	check_list(boost_list);
+	
+retry:
+	task = get_list_head(boost_list);
 
 	if (task_exists(task) == false) {
-		warn("boost_task: dead task: %s (%d)\n", task->comm, task->pid);
-		return -1;
+		struct task_info *tmp = remove_task_from_list(boost_list, task);
+		free_task(tmp);
+		if (list_is_empty(boost_list))
+			return 0;
+		goto retry;
 	}
 
-	if (task->boosting) {
-		warn("boost_task: attempt to boost task already boosting (%s(%d))\n", task->comm, task->pid);
-		return -1;
-	}
+	/*
+	 * ok to be called if the head of the list is already boosting
+	 */
+	if (task->boosting) 
+		return 0;
+		
 	/*
 	 * mark the start time of the boost
 	 */
@@ -419,25 +425,34 @@ int boost_task(struct task_info *task)
  * restore a boosted task to its previous scheduling policy
  * (this stops the boost)
  */
-void deboost_task(struct task_info *task)
+void deboost_task(struct task_list *boost_list)
 {
 	int retval;
+	struct task_info *task;
+	
+	check_list(boost_list);
 
-	check_task(task);
-	if (task_exists(task) == false) {
-		warn("deboost_task: dead task %s (%d)\n", task->comm, task->pid);
+	task = remove_head_from_list(boost_list);
+
+	if (task == NULL)
 		return;
-	}
-
+	
 	if (task->boosting == false) {
 		warn("deboost_task: trying to deboost a task not boosting: %s (%d)\n", task->comm, task->pid);
+		abort();
+	}
+
+	if (task_exists(task) == false) {
+		info("deboost_task: dead task %s (%d)\n", task->comm, task->pid);
+		free_task(task);
 		return;
 	}
+
 	log_msg ("task %s(pid:%d) completed boost, restoring policy\n", task->comm, task->pid);
 	retval = sched_setattr(task->pid, &task->attr, 0);
 	if (retval < 0)
 		warn("deboost_task: failed to restore policy for pid: %d: %s\n", task->pid, strerror(errno));
-	task->boosting = false;
+	free_task(task);
 }
 
 boolean task_exists(struct task_info *task)
