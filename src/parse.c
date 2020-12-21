@@ -147,7 +147,7 @@ out_close_fd:
  * read /proc/sched_debug and figure out if it's old or new format
  * done once so if we fail just exit the program
  * Also sets the parse_taskline function pointer which will be used
- * in the funtion parse_tasks()
+ * in the function parse_tasks()
  */
 task_format_t detect_task_format(void)
 {
@@ -280,23 +280,21 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	 * get the context-switch value
 	 */
 	task->ctxsw = strtol(start, &end, 10);
-	
 	start = end;
 	
 	/*
 	 * get the priority (why?)
 	 */
 	task->prio = strtol(start, &end, 10);
+	start = end;
 	
 	/*
 	 * time stamp when we saw this task
 	 */
 	task->since = time(NULL);
 	
-	start = end;
-	
 	*t = task;
-	return start;
+	return nextline(start);
 }
 
 /*
@@ -462,16 +460,20 @@ static int parse_tasks(int cpu, char *buffer)
 {
 	struct task_info *task;
 	char *start = buffer;
+	int len = strlen(buffer);
+	char *end = start+len;
 	int waiting_tasks = 0;
 	struct task_list *update = &updating[cpu];
 
 	assert(list_has_tasks(update) == false);
 
-	while(start) {
+	info(3, "parse_tasks: processing cpu%d\n", cpu);
+	while(start < end) {
 		task = NULL;
 		start = parse_taskline(start, &task);
 		if (task) {
 			add_task_to_list(update, task);
+			check_list(update);
 			waiting_tasks++;
 		}
 	}
