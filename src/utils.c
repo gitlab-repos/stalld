@@ -679,11 +679,13 @@ static ulong max_boost_check = 0;
 static ulong max_loop_time = 0;
 
 void show_stats(void) {
-	printf("max parse: %lu us, ", max_parse_time);
-	printf("max apply: %lu us, ", max_apply_time);
-	printf("max stall: %lu us, ", max_stall_check);
-	printf("max boost: %lu us, ", max_boost_check);
-	printf("max loop: %lu us\n", max_loop_time);
+	if (config_verbose >= 2) {
+		printf("max parse: %lu us, ", max_parse_time);
+		printf("max apply: %lu us, ", max_apply_time);
+		printf("max stall: %lu us, ", max_stall_check);
+		printf("max boost: %lu us, ", max_boost_check);
+		printf("max loop: %lu us\n", max_loop_time);
+	}
 }
 
 void update_stats(struct timespec *start, struct timespec *parse,

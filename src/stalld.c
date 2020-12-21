@@ -429,11 +429,16 @@ void show_summary(void)
 
 	/* display time vals */
 	if (config_verbose && interval-- <= 0) {
+		const time_t now = time(NULL);
+		const struct tm *tmnow = localtime(&now);
+		char datebuf[80];
+
 		show_stats();
+		strftime(datebuf, sizeof(datebuf), "%c", tmnow);
+		info(1, "%s: stalld:  Watching: %d; Boosting: %d\n", datebuf,
+		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 		interval = REPORT_INTERVAL;
 	}
-	info(2, "Watching: %d; Boosting: %d\n",
-	     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 	if ((t = find_soonest_boost())) {
 		int secs_to_boost = config_starving_threshold - get_task_wait(t, time(NULL));
 
