@@ -199,7 +199,7 @@ static inline boolean list_is_empty(struct task_list *l)
 
 static inline time_t get_task_wait(struct task_info *task, time_t now)
 {
-	return (config_starving_threshold - (now - task->since));
+	return (now - task->since);
 }
 
 
