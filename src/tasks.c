@@ -381,6 +381,7 @@ int boost_task(struct task_list *boost_list)
 	int retval;
 	struct sched_attr attr;
 	struct task_info *task;
+	int cpu;
 	
 	check_list(boost_list);
 	
@@ -425,7 +426,7 @@ retry:
 	attr.sched_runtime = config_dl_runtime;
 	attr.sched_period = config_dl_period;
 	attr.sched_deadline = config_dl_period;
-	log_msg("boosting task %s (pid: %d)\n", task->comm, task->pid);
+	log_msg("boosting task %s (pid: %d) on cpu%d\n", task->comm, task->pid, boost_list->cpu);
 	retval = sched_setattr(task->pid, &attr, 0);
 	if (retval < 0) {
 		warn("boost_task: failed to boost pid %d: %s\n", task->pid, strerror(errno));
