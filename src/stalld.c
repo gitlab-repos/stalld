@@ -413,9 +413,13 @@ void show_summary(void)
 	}
 	info(2, "Watching: %d; Boosting: %d\n",
 	     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
-	if ((t = find_soonest_boost()))
-		info(2, "Task %s (%d) is next boost in %d seconds\n",
-		     t->comm, t->pid, get_task_wait(t, time(NULL)));
+	if ((t = find_soonest_boost())) {
+		int secs_to_boost = get_task_wait(t, time(NULL));
+
+		if (secs_to_boost != config_starving_threshold)
+			info(2, "Task %s (%d) is next boost in %d seconds\n",
+			     t->comm, t->pid, secs_to_boost);
+	}
 }
 
 int main(int argc, char **argv)
