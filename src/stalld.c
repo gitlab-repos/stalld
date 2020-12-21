@@ -406,6 +406,8 @@ void check_for_stall(int num_updates)
 				if (tw == tmp)
 					tw = NULL;
 				move_task_to_list(watch, boost, tmp);
+				info(2, "check_for_stall: %s (%d) is stalled, moved to %s[%d] list\n",
+				     tmp->comm, tmp->pid, boost->name, boost->cpu);
 				/*
 				 * if we added the first task to the boost
 				 * list, then go ahead and boost it
@@ -433,7 +435,7 @@ void show_summary(void)
 	info(2, "Watching: %d; Boosting: %d\n",
 	     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 	if ((t = find_soonest_boost())) {
-		int secs_to_boost = get_task_wait(t, time(NULL));
+		int secs_to_boost = config_starving_threshold - get_task_wait(t, time(NULL));
 
 		if (secs_to_boost != config_starving_threshold)
 			info(2, "Task %s (%d) is next boost in %d seconds\n",
