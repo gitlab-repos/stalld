@@ -333,7 +333,7 @@ boolean task_is_stalled(struct task_info *task)
 		return false;
 
 	delta = get_task_wait(task, time(NULL));
-	if (delta > config_starving_threshold) {
+	if (delta >= config_starving_threshold) {
 		info(1, "task %d (%s) has starved for %ld seconds (threshold: %d)\n",
 		     task->pid, task->comm, delta, config_starving_threshold);
 		return true;
