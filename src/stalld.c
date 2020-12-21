@@ -50,10 +50,17 @@ int config_log_only = 0;
 int config_foreground = 0;
 
 /*
+ * stalld sched_deadline parameters
+ */
+unsigned long config_stalld_period = 	NS_PER_SEC; /* one second */
+unsigned long config_stalld_duration =	NS_PER_SEC; /* same as period */
+unsigned long config_stalld_runtime =	NS_PER_SEC / 10; /* 1/10 second */
+
+/*
  * boost parameters (time in nanoseconds).
  */
-unsigned long config_dl_period  = 1000000000;
-unsigned long config_dl_runtime = 20000;
+unsigned long config_dl_period  = NSEC_PER_SEC;	/* one second */
+unsigned long config_dl_runtime = 20000; 	/* 20 microseconds */
 
 /*
  * control loop (time in seconds)
@@ -199,12 +206,12 @@ void set_work_policy(void)
 	memset(&attr, 0, sizeof(struct sched_attr));
 
 	attr.size = sizeof(struct sched_attr);
-	attr.sched_policy = SCHED_DEADLINE;
-	attr.sched_period = NSEC_PER_SEC;
-	attr.sched_deadline = attr.sched_period;
-	attr.sched_runtime = attr.sched_period / 4;
+	attr.sched_policy = 	SCHED_DEADLINE;
+	attr.sched_period = 	config_stalld_period;
+	attr.sched_deadline = 	config_stalld_duration;
+	attr.sched_runtime = 	config_stalld_runtime;
 
-	retval = sched_setattr(0, &attr, 0);
+ 	retval = sched_setattr(0, &attr, 0);
 	if (retval < 0)
 		die("setting stalld policy to deadline failed: %s\n",
 		    strerror(errno));
