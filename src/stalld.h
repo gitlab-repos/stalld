@@ -187,6 +187,12 @@ static inline void dec_list_count(struct task_list *l)
 	}
 }
 
+static inline void inc_list_count(struct task_list *l)
+{
+	if (l)
+		l->num_tasks++;
+}
+
 static inline boolean list_has_tasks(struct task_list *l)
 {
 	if (l)
