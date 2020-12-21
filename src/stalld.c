@@ -213,17 +213,35 @@ void set_work_policy(void)
 
 static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 {
+	int cpu;
 	struct task_info *tw, *tu;
+	struct task_list *boost;
+
+	check_list(watch);
+	check_list(update);
 
 	tu = get_list_head(update);
 	if (tu == NULL)
 		return;
+
+	cpu = update->cpu;
+	boost = &boosting[cpu];
+	check_list(boost);
 
 	info(2, "apply_cpu_update: %d updates for watch[%d]\n",
 	     get_list_count(update), update->cpu);
 	while (list_has_tasks(update)) {
 		tu = remove_head_from_list(update);
 		check_task(tu);
+
+		/*
+		 * if we have an updated for something that is already
+		 * on the boost list, discard the update
+		 */
+		if (find_pid(boost, tu->pid)) {
+			free_task(tu);
+			continue;
+		}
 
 		tw = find_pid(watch, tu->pid);
 		/* 
@@ -330,6 +348,7 @@ void apply_updates(int num_updates)
 					tw = tw->next;
 			} while (tw && tw != get_list_head(watch));
 		}
+
 		/*
 		 * we've removed anything from the watch list that doesn't
 		 * have an update. Now apply the update for this cpu
@@ -418,7 +437,7 @@ void show_summary(void)
 
 		if (secs_to_boost != config_starving_threshold)
 			info(2, "Task %s (%d) is next boost in %d seconds\n",
-			     t->comm, t->pid, secs_to_boost);
+		     t->comm, t->pid, secs_to_boost);
 	}
 }
 
