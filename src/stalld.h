@@ -95,7 +95,7 @@ struct task_list {
 /*
  * shared variables 
  */
-extern int running;
+extern boolean running;
 
 extern int config_verbose;
 extern int config_write_kmesg;

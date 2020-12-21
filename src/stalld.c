@@ -86,7 +86,7 @@ task_format_t config_task_format;
  * variable to indicate if stalld is running or
  * shutting down
  */
-int running = 1;
+boolean running = true;
 
 /*
  * array of cpus that have lists of threads

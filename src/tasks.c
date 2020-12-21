@@ -381,7 +381,6 @@ int boost_task(struct task_list *boost_list)
 	int retval;
 	struct sched_attr attr;
 	struct task_info *task;
-	int cpu;
 	
 	check_list(boost_list);
 	

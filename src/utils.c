@@ -51,7 +51,7 @@ long get_long_from_str(char *start)
 static void inthandler (int signo, siginfo_t *info, void *extra)
 {
 	log_msg("received signal %d, starting shutdown\n", signo);
-	running = 0;
+	running = false;
 }
 
 static void set_sig_handler()
