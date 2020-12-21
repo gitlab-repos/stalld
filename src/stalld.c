@@ -237,7 +237,8 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 
 	info(2, "apply_cpu_update: %d updates for watch[%d]\n",
 	     get_list_count(update), update->cpu);
-	while (list_has_tasks(update)) {
+
+	while(list_has_tasks(update)) {
 		tu = remove_head_from_list(update);
 		check_task(tu);
 
@@ -269,14 +270,24 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 		 */
 		if (tu->ctxsw > tw->ctxsw) {
 			tw = remove_task_from_list(watch, tw);
-			free_task(tw);
-			free_task(tu);
 			info(2, "removed task %s (%d) from watch[%d] (ctxsw)\n",
 			     tw->comm, tw->pid, watch->cpu);
+			free_task(tw);
+			free_task(tu);
 			continue;
 		}
 		info(2, "updated task %s (%d) on watch[%d]\n",
 		     tw->comm, tw->pid, watch->cpu);
+		free_task(tu);
+	}
+	/*
+	 * FIXME: in production we may want to just log a warning here and free the list
+	 * to keep running and prevent memory leak
+	 */
+	if (list_has_tasks(update)) {
+		warn("apply_cpu_updates: leaving with tasks on the update list for cpu%d\n",
+		     update->cpu);
+		abort();
 	}
 }
 
@@ -445,13 +456,12 @@ void show_summary(void)
 		info(1, "%s: stalld:  Watching: %d; Boosting: %d\n", datebuf,
 		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
 		interval = REPORT_INTERVAL;
-	}
-	if ((t = find_soonest_boost())) {
-		int secs_to_boost = config_starving_threshold - get_task_wait(t, time(NULL));
-
-		if (secs_to_boost != config_starving_threshold)
-			info(2, "Task %s (%d) is next boost in %d seconds\n",
-		     t->comm, t->pid, secs_to_boost);
+		if ((t = find_soonest_boost())) {
+			int secs_to_boost = config_starving_threshold - get_task_wait(t, time(NULL));
+			if (secs_to_boost != config_starving_threshold)
+				info(1, "Task %s (%d) is next boost in %d seconds\n",
+				     t->comm, t->pid, secs_to_boost);
+		}
 	}
 }
 
