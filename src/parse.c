@@ -28,6 +28,11 @@
 
 static char *sched_debug_buffer = NULL;
 static int sched_debug_buffer_sz = 0;
+static char *(*parse_taskline)(char *start, struct task_info **task);
+
+/* forward function declarations */
+static char *parse_new_task(char *start, struct task_info **task);
+static char *parse_old_task(char *start, struct task_info **task);
 
 /* 
  * initialise the character buffer used to read in the
@@ -76,6 +81,104 @@ static inline char *nextline(char *str)
 }
 
 /*
+ * read the contents of /proc/sched_debug into the internal
+ * sched_debug_buffer, growing the buffer if required
+ */
+
+static int read_sched_debug(void)
+{
+	int position = 0;
+	int retval;
+	int fd;
+	/*
+	 * read the current state of threads in the system
+	 */
+
+	fd = open("/proc/sched_debug", O_RDONLY);
+
+	if (!fd) {
+		warn("error opening /proc/sched_debug: %s\n", strerror(errno));
+		return -1;
+	}
+		
+
+	/*
+	 * fill up the parsing buffer with the output from reading /proc/sched_debug
+	 * note that there's logic to dynamically grow the buffer
+	 */
+	do {
+		retval = read(fd, &sched_debug_buffer[position], sched_debug_buffer_sz - position);
+		if (retval < 0) {
+			warn("read_sched_debug: error reading /proc/sched_debug: %s\n", strerror(errno));
+			goto out_close_fd;
+		}
+
+		position += retval;
+
+		/*
+		 * if the current position is greater than 75% of the current buffer
+		 * size then grow the buffer by doubling its current size
+		 */
+		if (retval && (position > (sched_debug_buffer_sz * 0.75))) {
+			int newsz = sched_debug_buffer_sz * 2;
+			char *tmp = realloc(sched_debug_buffer, newsz);
+			log_msg("resizing sched_debug_buffer from %d to %d bytes\n", sched_debug_buffer_sz, newsz);
+			if (tmp == NULL) {
+				warn("unable to realloc sched_debug_buffer to %d bytes\n", newsz);
+				errno = ENOMEM;
+				return -1;
+			}
+			sched_debug_buffer = tmp;
+			sched_debug_buffer_sz = newsz;
+		}
+
+	} while (retval > 0);
+	/* 
+	 * make sure the buffer is null terminated
+	 */
+	sched_debug_buffer[position-1] = '\0';
+
+out_close_fd:
+	close(fd);
+	return retval;
+}
+
+/*
+ * read /proc/sched_debug and figure out if it's old or new format
+ * done once so if we fail just exit the program
+ * Also sets the parse_taskline function pointer which will be used
+ * in the funtion parse_tasks()
+ */
+task_format_t detect_task_format(void)
+{
+	char *ptr;
+	task_format_t retval = UNKNOWN_TASK_FORMAT;
+	int status;
+
+	status = read_sched_debug();
+	if (status < 0)
+		die ("failed to read /proc/sched_debug: %s\n", strerror(errno));
+
+	ptr = sched_debug_buffer;
+	ptr = strstr(ptr, TASK_MARKER);
+	if (ptr == NULL)
+		die("detect_task_format: unable to find 'runnable tasks' in buffer, invalid input\n");
+	ptr += strlen(TASK_MARKER) + 1;
+	ptr = skipspaces(ptr);
+	if (strncmp(ptr, "task", 4) == 0) {
+		retval = OLD_TASK_FORMAT;
+		log_msg("detected old task format\n");
+		parse_taskline = parse_old_task;
+	}
+	else if (strncmp(ptr, "S", 1) == 0) {
+		retval = NEW_TASK_FORMAT;
+		log_msg("detected new task format\n");
+		parse_taskline = parse_new_task;
+	}
+	return retval;
+}
+
+/*
  * Parse the 'new' (or current) task format for /proc/sched_debug and return one task if it's a runnable
  * task and not currently scheduled
  *
@@ -105,6 +208,9 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 		return nextline(start);
 	}		
 	
+	/*
+	 * task is runnable so alloc a task_info
+	 */
 	task = alloc_task();
 	if (task == NULL) {
 		warn("failed to allocate memory for task structure");
@@ -118,7 +224,7 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	start = skipchars(start);
 	
 	/*
-	 * skip the start of the comm field
+	 * skip to the start of the comm field
 	 */
 	start = skipspaces(start);
 	
@@ -328,6 +434,10 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 	 * get the priority
 	 */
 	prio = strtol(start, &end, 10);
+
+	/*
+	 * malloc a task_info structure and fill it in
+	 */
 	task = alloc_task();
 	if (task == NULL) {
 		warn("failed to allocate memory for task structure");
@@ -359,75 +469,13 @@ static int parse_tasks(int cpu, char *buffer)
 
 	while(start) {
 		task = NULL;
-		if (config_task_format == NEW_TASK_FORMAT)
-			start = parse_new_task(start, &task);
-		else
-			start = parse_old_task(start, &task);
+		start = parse_taskline(start, &task);
 		if (task) {
 			add_task_to_list(update, task);
 			waiting_tasks++;
 		}
 	}
 	return waiting_tasks;
-}
-
-
-static int read_sched_debug(void)
-{
-	int position = 0;
-	int retval;
-	int fd;
-	/*
-	 * read the current state of threads in the system
-	 */
-
-	fd = open("/proc/sched_debug", O_RDONLY);
-
-	if (!fd) {
-		warn("error opening /proc/sched_debug: %s\n", strerror(errno));
-		return -1;
-	}
-		
-
-	/*
-	 * fill up the parsing buffer with the output from reading /proc/sched_debug
-	 * note that there's logic to dynamically grow the buffer
-	 */
-	do {
-		retval = read(fd, &sched_debug_buffer[position], sched_debug_buffer_sz - position);
-		if (retval < 0) {
-			warn("read_sched_debug: error reading /proc/sched_debug: %s\n", strerror(errno));
-			goto out_close_fd;
-		}
-
-		position += retval;
-
-		/*
-		 * if the current position is greater than 75% of the current buffer
-		 * size then grow the buffer by doubling its current size
-		 */
-		if (retval && (position > (sched_debug_buffer_sz * 0.75))) {
-			int newsz = sched_debug_buffer_sz * 2;
-			char *tmp = realloc(sched_debug_buffer, newsz);
-			log_msg("resizing sched_debug_buffer from %d to %d bytes\n", sched_debug_buffer_sz, newsz);
-			if (tmp == NULL) {
-				warn("unable to realloc sched_debug_buffer to %d bytes\n", newsz);
-				errno = ENOMEM;
-				return -1;
-			}
-			sched_debug_buffer = tmp;
-			sched_debug_buffer_sz = newsz;
-		}
-
-	} while (retval > 0);
-	/* 
-	 * make sure the buffer is null terminated
-	 */
-	sched_debug_buffer[position-1] = '\0';
-
-out_close_fd:
-	close(fd);
-	return retval;
 }
 
 /*
@@ -513,36 +561,5 @@ int get_update(void)
 		waiting_threads += parse_tasks(cpu, start);
 	}
 	return waiting_threads;
-}
-
-/*
- * read /proc/sched_debug and figure out if it's old or new format
- * done once so if we fail just exit the program
- */
-task_format_t detect_task_format(void)
-{
-	char *ptr;
-	task_format_t retval = UNKNOWN_TASK_FORMAT;
-	int status;
-
-	status = read_sched_debug();
-	if (status < 0)
-		die ("failed to read /proc/sched_debug: %s\n", strerror(errno));
-
-	ptr = sched_debug_buffer;
-	ptr = strstr(ptr, TASK_MARKER);
-	if (ptr == NULL)
-		die("detect_task_format: unable to find 'runnable tasks' in buffer, invalid input\n");
-	ptr += strlen(TASK_MARKER) + 1;
-	ptr = skipspaces(ptr);
-	if (strncmp(ptr, "task", 4) == 0) {
-		retval = OLD_TASK_FORMAT;
-		log_msg("detected old task format\n");
-	}
-	else if (strncmp(ptr, "S", 1) == 0) {
-		retval = NEW_TASK_FORMAT;
-		log_msg("detected new task format\n");
-	}
-	return retval;
 }
 
