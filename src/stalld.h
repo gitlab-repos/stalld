@@ -92,6 +92,36 @@ struct task_list {
 	const char *name;
 };
 
+/*
+ * shared variables 
+ */
+extern int running;
+
+extern int config_verbose;
+extern int config_write_kmesg;
+extern int config_log_syslog;
+extern int config_log_only;
+extern int config_foreground;
+extern int config_nr_cpus;
+extern task_format_t config_task_format;
+extern unsigned long config_dl_period;
+extern unsigned long config_dl_runtime;
+extern unsigned long config_fifo_priority;
+extern unsigned long config_force_fifo;
+extern long config_starving_threshold;
+extern long config_boost_duration;
+extern long config_aggressive;
+extern int config_monitor_all_cpus;
+extern char *config_monitored_cpus;
+extern char pidfile[];
+extern struct task_list *boosting;
+extern struct task_list *watching;
+extern struct task_list *updating;
+
+/*
+ * inline functions
+ */
+
 #define NS_PER_SEC 1000000000
 static inline void normalize_timespec(struct timespec *ts)
 {
@@ -167,6 +197,10 @@ static inline boolean list_is_empty(struct task_list *l)
 }
 
 
+static inline time_t get_task_wait(struct task_info *task, time_t now)
+{
+	return (config_starving_threshold - (now - task->since));
+}
 
 
 /*
@@ -216,31 +250,6 @@ void check_list(struct task_list *list);
 void check_task(struct task_info *task);
 ulong num_tasks_in_lists(struct task_list *list);
 boolean task_exists(struct task_info *task);
-
-/*
- * shared variables 
- */
-extern int running;
-
-extern int config_verbose;
-extern int config_write_kmesg;
-extern int config_log_syslog;
-extern int config_log_only;
-extern int config_foreground;
-extern int config_nr_cpus;
-extern task_format_t config_task_format;
-extern unsigned long config_dl_period;
-extern unsigned long config_dl_runtime;
-extern unsigned long config_fifo_priority;
-extern unsigned long config_force_fifo;
-extern long config_starving_threshold;
-extern long config_boost_duration;
-extern long config_aggressive;
-extern int config_monitor_all_cpus;
-extern char *config_monitored_cpus;
-extern char pidfile[];
-extern struct task_list *boosting;
-extern struct task_list *watching;
-extern struct task_list *updating;
+struct task_info *find_soonest_boost(void);
 
 #endif /* __STALLD_H__ */

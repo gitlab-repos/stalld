@@ -219,6 +219,8 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 	if (tu == NULL)
 		return;
 
+	info(2, "apply_cpu_update: %d updates for watch[%d]\n",
+	     get_list_count(update), update->cpu);
 	while (list_has_tasks(update)) {
 		tu = remove_head_from_list(update);
 		check_task(tu);
@@ -234,24 +236,22 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 			     tu->comm, tu->pid, watch->cpu);
 			continue;
 		}
-		else {
-			/*
-			 * if the update task has more context switches
-			 * than the watched task entry, then it has run
-			 * since being placed on the watch list and 
-			 * is not stalled. Remove them both
-			 */
-			if (tu->ctxsw > tw->ctxsw) {
-				tw = remove_task_from_list(watch, tw);
-				free_task(tw);
-				free_task(tu);
-				info(2, "removed task %s (%d) from watch[%d] (context switches)\n",
-				     tw->comm, tw->pid, watch->cpu);
-				continue;
-			}
-			info(2, "updated task %s (%d) on watch[%d]\n",
+		/*
+		 * if the update task has more context switches
+		 * than the watched task entry, then it has run
+		 * since being placed on the watch list and 
+		 * is not stalled. Remove them both
+		 */
+		if (tu->ctxsw > tw->ctxsw) {
+			tw = remove_task_from_list(watch, tw);
+			free_task(tw);
+			free_task(tu);
+			info(2, "removed task %s (%d) from watch[%d] (ctxsw)\n",
 			     tw->comm, tw->pid, watch->cpu);
+			continue;
 		}
+		info(2, "updated task %s (%d) on watch[%d]\n",
+		     tw->comm, tw->pid, watch->cpu);
 	}
 }
 
@@ -374,8 +374,8 @@ void check_for_stall(int num_updates)
 				if (next == tw)
 					next = NULL;
 				tw = remove_task_from_list(watch, tw);
-				info(2, "check_for_stall: removed dead task from watch[%d]: %s (%s)\n",
-				     watch->cpu, tw->comm, tw->pid);
+				info(2, "check_for_stall: removed dead task from %s[%d]: %s (%d)\n",
+				     watch->name, watch->cpu, tw->comm, tw->pid);
 				free_task(tw);
 				tw = next;
 				continue;
@@ -401,11 +401,26 @@ void check_for_stall(int num_updates)
 }
 
 #define REPORT_INTERVAL 5
+void show_summary(void)
+{
+	static int interval = 1;
+	struct task_info *t;
+
+	/* display time vals */
+	if (config_verbose && interval-- <= 0) {
+		show_stats();
+		interval = REPORT_INTERVAL;
+	}
+	info(2, "Watching: %d; Boosting: %d\n",
+	     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
+	if ((t = find_soonest_boost()))
+		info(2, "Task %s (%d) is next boost in %d seconds\n",
+		     t->comm, t->pid, get_task_wait(t, time(NULL)));
+}
 
 int main(int argc, char **argv)
 {
 	int nupdates;
-	int interval = 1;
 
 	/*
 	 * handle the command line arguments
@@ -490,13 +505,7 @@ int main(int argc, char **argv)
 
 		update_stats(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
 
-		/* display time vals */
-		if (config_verbose && interval-- <= 0) {
-			show_stats();
-			interval = REPORT_INTERVAL;
-		}
-		info(2, "Watching: %d; Boosting: %d\n",
-		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
+		show_summary();
 
 		/*
 		 * yield for the next period

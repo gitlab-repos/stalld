@@ -146,7 +146,8 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 		task->prev = t->prev;
 		t->prev = task;
 	}
-	info(2, "added task %s(%d) to list %s[%d]\n", task->comm, task->pid, list->name, list->cpu);
+	info(3, "add_task_to_list: added task %s(%d) to list %s[%d]\n",
+	     task->comm, task->pid, list->name, list->cpu);
 }
 
 
@@ -163,6 +164,8 @@ void unlink_task_from_list(struct task_list *list, struct task_info *task)
 	task->prev->next = task->next;
 	task->next = task->prev = task;
 	dec_list_count(list);
+	info(4, "unlink_task_from_list: unlinked task %s (%d) from list %s[%d]\n",
+	     task->comm, task->pid, list->name, list->cpu);
 }
 
 /*
@@ -193,6 +196,8 @@ struct task_info *remove_pid_from_list(struct task_list *list, int pid)
 			if (t == head)
 				set_list_head(list, t->next);
 			unlink_task_from_list(list, t);
+			info(3, "remove_pid_from_list: removed pid %d (%s) from %s[%d]\n",
+			     t->pid, t->comm, list->name, list->cpu);
 			return t;
 		}
 		t = t->next;
@@ -221,6 +226,8 @@ struct task_info *remove_task_from_list(struct task_list *list, struct task_info
 			if (t == head)
 				set_list_head(list, t->next);
 			unlink_task_from_list(list, t);
+			info(3, "remove_task_from_list: removed task %s (%d) from %s[%d]\n",
+			     t->comm, t->pid, list->name, list->cpu);
 			return t;
 		}
 		t = t->next;
@@ -244,6 +251,8 @@ struct task_info *remove_head_from_list(struct task_list *list)
 
 	set_list_head(list, t->next);
 	unlink_task_from_list(list, t);
+	info(3, "remove_head_from_list: removed task %s (%d) from list %s[%d]\n",
+	     t->comm, t->pid, list->name, list->cpu);
 	return t;
 }
 
@@ -285,6 +294,8 @@ void move_task_to_list(struct task_list *src, struct task_list *dst, struct task
 	
 	if ((t = remove_task_from_list(src, task)))
 		add_task_to_list(dst, t);
+	info(3, "move_task_to_list: moved task %s (%d) from %s[%d] to %s[%d]\n",
+	     task->comm, task->pid, src->name, src->cpu, dst->name, dst->cpu);
 }
 
 /*
@@ -299,6 +310,8 @@ void free_task_list(struct task_list *list)
 	if (list_is_empty(list))
 		return;
 
+	info(3, "free_task_list: freeing list %s[%d] (%d tasks)\n",
+	     list->name, list->cpu, get_list_count(list));
 	t = remove_head_from_list(list);
 	while(t){
 		free_task(t);
@@ -319,7 +332,7 @@ boolean task_is_stalled(struct task_info *task)
 	if (task == NULL)
 		return false;
 
-	delta = time(NULL) - task->since;
+	delta = get_task_wait(task, time(NULL));
 	if (delta > config_starving_threshold) {
 		info(1, "task %d (%s) has starved for %ld seconds (threshold: %d)\n",
 		     task->pid, task->comm, delta, config_starving_threshold);
@@ -471,4 +484,31 @@ boolean task_exists(struct task_info *task)
 	if (stat(buffer, &statbuf) == -1)
 		return false;
 	return true;
+}
+
+/*
+ * traverse the watching structure, looking for the 
+ * task that would hit he stall threshold first
+ * return NULL if there are no tasks being watched
+ */
+struct task_info *find_soonest_boost(void)
+{
+	int cpu;
+	struct task_info *t, *head;
+	struct task_info *soonest = NULL;
+
+	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
+		if (should_monitor(cpu) == false)
+			continue;
+		if (list_is_empty(&watching[cpu]))
+			continue;
+		check_list(&watching[cpu]);
+		t = head = get_list_head(&watching[cpu]);
+		do {
+			if (soonest == NULL || (t->since < soonest->since))
+				soonest = t;
+			t = t->next;
+		} while (t != head);
+	}
+	return soonest;
 }
