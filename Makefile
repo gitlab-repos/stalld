@@ -3,8 +3,8 @@ VERSION	:=	1.99
 
 INSTALL	=	install
 CC	:=	gcc
-CFLAGS	:=	-Wall -O2 -g
-#CFLAGS	:=	-Wall -g
+OPT	:=	-O3
+CFLAGS	:=	-Wall $(OPT) -g
 LDFLAGS	:=	-ggdb
 LIBS	:=	 -lpthread
 
@@ -21,9 +21,13 @@ DOCDIR	:=	$(DATADIR)/doc
 MANDIR	:=	$(DATADIR)/man
 LICDIR	:=	$(DATADIR)/licenses
 
-.PHONY:	all tests
+.PHONY:	all tests debug
 
 all:	stalld tests
+
+debug:
+	$(MAKE) OPT= clean
+	$(MAKE) OPT= all
 
 stalld: $(OBJ)
 	$(CC) -o stalld	 $(LDFLAGS) $(OBJ) $(LIBS)
