@@ -464,19 +464,19 @@ void deboost_task(struct task_list *boost_list)
 		abort();
 	}
 
-	if (task_exists(task) == false) {
-		info(2, "deboost_task: dead task %s (%d) on boost[%d]\n",
-		     task->comm, task->pid, boost_list->cpu);
-		free_task(task);
-		return;
-	}
-
 	log_msg ("task %s(pid:%d) completed boost on cpu%d, restoring policy\n",
 		 task->comm, task->pid, boost_list->cpu);
-	retval = sched_setattr(task->pid, &task->attr, 0);
-	if (retval < 0)
-		warn("deboost_task: failed to restore policy for pid: %d: %s on cpu%d\n",
-		     task->pid, strerror(errno), boost_list->cpu);
+
+	if (task_exists(task)) {
+		retval = sched_setattr(task->pid, &task->attr, 0);
+		if (retval < 0)
+			warn("deboost_task: failed to restore policy for pid: %d: %s on cpu%d\n",
+			     task->pid, strerror(errno), boost_list->cpu);
+	}
+	else {
+		info(2, "deboost_task: dead task %s (%d) on boosting[%d]\n",
+		     task->comm, task->pid, boost_list->cpu);
+	}		
 	free_task(task);
 }
 
