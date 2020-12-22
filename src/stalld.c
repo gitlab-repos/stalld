@@ -235,7 +235,7 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 	boost = &boosting[cpu];
 	check_list(boost);
 
-	info(2, "apply_cpu_update: %d updates for watch[%d]\n",
+	info(2, "apply_cpu_update: %d updates for watching[%d]\n",
 	     get_list_count(update), update->cpu);
 
 	while(list_has_tasks(update)) {
@@ -258,7 +258,7 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 		if (tw == NULL) {
 			tu->since = time(NULL);
 			add_task_to_list(watch, tu);
-			info(2, "added task %s (%d) to watch[%d]\n",
+			info(2, "added task %s (%d) to watching[%d]\n",
 			     tu->comm, tu->pid, watch->cpu);
 			continue;
 		}
@@ -270,13 +270,13 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 		 */
 		if (tu->ctxsw > tw->ctxsw) {
 			tw = remove_task_from_list(watch, tw);
-			info(2, "removed task %s (%d) from watch[%d] (ctxsw)\n",
+			info(2, "removed task %s (%d) from watching[%d] (ctxsw)\n",
 			     tw->comm, tw->pid, watch->cpu);
 			free_task(tw);
 			free_task(tu);
 			continue;
 		}
-		info(2, "updated task %s (%d) on watch[%d]\n",
+		info(2, "updated task %s (%d) on watching[%d]\n",
 		     tw->comm, tw->pid, watch->cpu);
 		free_task(tu);
 	}
@@ -334,7 +334,7 @@ void apply_updates(int num_updates)
 			 * the watched tasks have run, so free the
 			 * watch list
 			 */
-			info(2, "apply_updates: no updates, clearing watch[%d]\n", watch->cpu);
+			info(2, "apply_updates: no updates, clearing watching[%d]\n", watch->cpu);
 			free_task_list(watch);
 			continue;
 		}
@@ -357,7 +357,7 @@ void apply_updates(int num_updates)
 				if (find_pid(update, pid) == NULL) {
 					struct task_info *next = tw->next;
 					struct task_info *tmp = remove_pid_from_list(watch, pid);
-					info(2, "apply_updates: removed task %s from watch[%d] (no update)\n",
+					info(2, "apply_updates: removed task %s from watching[%d] (no update)\n",
 					     tmp->comm, cpu);
 					free_task(tmp);
 					tw = list_is_empty(watch) ? NULL : next;
