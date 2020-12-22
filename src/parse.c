@@ -532,21 +532,27 @@ int get_update(void)
 			break;
 		}
 		
-		/* 
-		 * find the start of the waiting tasks block
-		 */
-		start = strstr(end, TASK_MARKER);
-		
 		/*
 		 * find the next cpu block so we can null terminate
 		 * what we're about to parse
 		 */
-		next_cpu_block = strstr(start, CPU_MARKER);
+		next_cpu_block = strstr(end, CPU_MARKER);
 		if (next_cpu_block == NULL)
 			more_cpus = false;
 		else
 			next_cpu_block[-1] = '\0';
 		
+		/*
+		 * if we aren't monitoring this cpu, skip parsing it
+		 */
+		if (should_monitor(cpu) == false)
+			continue;
+
+		/*
+		 * find the start of the waiting tasks block
+		 */
+		start = strstr(end, TASK_MARKER);
+
 		/* 
 		 * move past the task header lines
 		 */
