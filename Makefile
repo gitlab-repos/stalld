@@ -4,7 +4,8 @@ VERSION	:=	1.99
 INSTALL	=	install
 CC	:=	gcc
 OPT	:=	-O3
-CFLAGS	:=	-Wall $(OPT) -g
+DEF	:=	-DVERSION=\"$(VERSION)\"
+CFLAGS	:=	-Wall $(OPT) $(DEF) -g
 LDFLAGS	:=	-ggdb
 LIBS	:=	 -lpthread
 
