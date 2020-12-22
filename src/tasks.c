@@ -114,13 +114,11 @@ void check_task(struct task_info *task)
  */
 void add_task_to_list(struct task_list *list, struct task_info *task)
 {
-	struct task_info *t;
+	struct task_info *head;
 
 	check_list(list);
 	check_task(task);
 	
-	t = get_list_head(list);
-
 	/*
 	 * check to ensure that we don't do duplicate adds
 	 */
@@ -134,18 +132,23 @@ void add_task_to_list(struct task_list *list, struct task_info *task)
 	 * if the list is empty
 	 * set the head pointer and count
 	 */
-	if (t == NULL) {
-		list->head = task;
-		list->num_tasks = 1;
+	head = get_list_head(list);
+	if (head == NULL) {
+		set_list_head(list, task);
 	}
 	else {
 		/*
 		 * add task to the tail
 		 */
-		task->next = t;
-		task->prev = t->prev;
-		t->prev = task;
+		/* setup the new tasks pointers first */
+		task->next = head;
+		task->prev = head->prev;
+		/* old tail task next points to task */
+		head->prev->next = task;
+		/* heads previous points to task */
+		head->prev = task;
 	}
+	inc_list_count(list);
 	info(3, "add_task_to_list: added task %s(%d) to list %s[%d]\n",
 	     task->comm, task->pid, list->name, list->cpu);
 }
@@ -160,10 +163,14 @@ void unlink_task_from_list(struct task_list *list, struct task_info *task)
 		warn("unlink_task_from_list: attemping to remove pid %d from empty list\n", task->pid);
 		return;
 	}
+	/* fix up the list pointers */
 	task->next->prev = task->prev;
 	task->prev->next = task->next;
+	/* now make task point to itself */
 	task->next = task->prev = task;
 	dec_list_count(list);
+	if (list_is_empty(list))
+		init_list_head(list);
 	info(4, "unlink_task_from_list: unlinked task %s (%d) from list %s[%d]\n",
 	     task->comm, task->pid, list->name, list->cpu);
 }
@@ -248,7 +255,7 @@ struct task_info *remove_head_from_list(struct task_list *list)
 	t = get_list_head(list);
 	if (t == NULL)
 		return NULL;
-
+	check_task(t);
 	set_list_head(list, t->next);
 	unlink_task_from_list(list, t);
 	info(3, "remove_head_from_list: removed task %s (%d) from list %s[%d]\n",
