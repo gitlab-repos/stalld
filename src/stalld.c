@@ -41,6 +41,11 @@
 #include "stalld.h"
 
 /*
+ * version string
+ */
+const char version[] = VERSION;
+
+/*
  * logging.
  */
 int config_verbose = 0;
@@ -104,14 +109,18 @@ struct task_list *updating;   /* threads from /proc/sched_debug */
 
 
 /*
+ * run statistics
+ */
+struct statistics stats;
+
+/*
  * timestamps for tracking how long processing takes
  */
-struct timespec start_time;
-struct timespec parsing_time;
-struct timespec apply_time;
-struct timespec check_time;
-struct timespec boost_time;
-struct timespec end_time;
+static struct timespec start_time;
+static struct timespec parsing_time;
+static struct timespec apply_time;
+static struct timespec check_time;
+static struct timespec boost_time;
 
 /*
  * check the boosting list for threads that have
@@ -156,6 +165,7 @@ static const char *updatename = "updating";
 void init_buffers(void)
 {
 	int i;
+	boolean mon;
 	/*
 	 * allocate vectors of task_info pointers to hold
 	 * tasks in various states. the vector is indexed
@@ -175,12 +185,16 @@ void init_buffers(void)
 	memset(updating, 0, sizeof(struct task_list) * config_nr_cpus);
 
 	for(i = 0; i < config_nr_cpus; i++) {
+		mon = should_monitor(i);
 		watching[i].name = watchname;
 		watching[i].cpu = i;
+		watching[i].monitoring = mon;
 		updating[i].name = updatename;
 		updating[i].cpu = i;
+		updating[i].monitoring = mon;
 		boosting[i].name = boostname;
 		boosting[i].cpu = i;
+		boosting[i].monitoring = mon;
 	}
 	/* allocate parser memory */
 	init_parser_buffers();
@@ -226,6 +240,12 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 
 	check_list(watch);
 	check_list(update);
+
+	if (update->monitoring == false) {
+		warn("apply_cpu_updates: attempting updates on unmonitored cpu%d\n", update->cpu);
+		free_task_list(update);
+		return;
+	}
 
 	tu = get_list_head(update);
 	if (tu == NULL)
@@ -439,32 +459,6 @@ void check_for_stall(int num_updates)
 	}
 }
 
-#define REPORT_INTERVAL 5
-void show_summary(void)
-{
-	static int interval = 1;
-	struct task_info *t;
-
-	/* display time vals */
-	if (config_verbose && interval-- <= 0) {
-		const time_t now = time(NULL);
-		const struct tm *tmnow = localtime(&now);
-		char datebuf[80];
-
-		show_stats();
-		strftime(datebuf, sizeof(datebuf), "%c", tmnow);
-		info(1, "%s: stalld:  Watching: %d; Boosting: %d\n", datebuf,
-		     num_tasks_in_lists(watching), num_tasks_in_lists(boosting));
-		interval = REPORT_INTERVAL;
-		if ((t = find_soonest_boost())) {
-			int secs_to_boost = config_starving_threshold - get_task_wait(t, time(NULL));
-			if (secs_to_boost != config_starving_threshold)
-				info(1, "Task %s (%d) is next boost in %d seconds\n",
-				     t->comm, t->pid, secs_to_boost);
-		}
-	}
-}
-
 int main(int argc, char **argv)
 {
 	int nupdates;
@@ -517,6 +511,11 @@ int main(int argc, char **argv)
 	set_work_policy();
 
 	/*
+	 * log a message that we're up and running
+	 */
+	log_msg("version %s starting\n", version);
+
+	/*
 	 * work loop
 	 */
 	while (running) {
@@ -550,7 +549,7 @@ int main(int argc, char **argv)
 		check_boost_complete();
 		timestamp(&boost_time);
 
-		update_stats(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
+		update_times(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
 
 		show_summary();
 
@@ -566,3 +565,11 @@ int main(int argc, char **argv)
 	exit(0);
 }
 
+
+void show_stats(void) {
+	info(2,"max parse: %lu us, ", stats.max_parse_time);
+	info(2,"max apply: %lu us, ", stats.max_apply_time);
+	info(2,"max stall: %lu us, ", stats.max_stall_check);
+	info(2,"max boost: %lu us, ", stats.max_boost_check);
+	info(2,"max loop: %lu us\n", stats.max_loop_time);
+}

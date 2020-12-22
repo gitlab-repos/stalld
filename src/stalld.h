@@ -72,7 +72,9 @@ static inline int sched_getattr(pid_t pid, struct sched_attr *attr,
 
 #define COMM_SIZE		15
 
-/* information about running tasks on a cpu */
+/* 
+ * information about running tasks on a cpu 
+ */
 struct task_info {
 	struct task_info *next;
 	struct task_info *prev;
@@ -85,11 +87,37 @@ struct task_info {
 	char comm[COMM_SIZE+1];
 };
 
+/*
+ * a list of tasks for a particular cpu
+ * allocated as part of an array, indexed by cpuid
+ */
 struct task_list {
 	struct task_info *head;
 	int num_tasks;
 	int cpu;
+	boolean monitoring;
 	const char *name;
+};
+
+/*
+ * statistics about the current state of a run
+ */
+struct statistics {
+	time_t start;		// run start time
+	ulong watching;		// # currently watching tasks
+	ulong tot_watching;	// total number of watched tasks
+	ulong boosting;		// # currently boosting tasks
+	ulong total_boosts;	// total number of boosts
+	ulong max_parse_time;	// max time to parse sched_debug
+	ulong cur_parse_time;	// latest time to parse sched_debug
+	ulong max_apply_time;	// max time to apply updates
+	ulong cur_apply_time;	// current time to apply updates
+	ulong max_stall_check;	// max time to check for stalls
+	ulong cur_stall_check;	// current time to check for stalls
+	ulong max_boost_check;	// max time to check boosting complete
+	ulong cur_boost_check;	// current time to check boosting complete
+	ulong max_loop_time;	// max time to complete one processing loop
+	ulong cur_loop_time;	// current time to complete one processing loop
 };
 
 /*
@@ -117,6 +145,7 @@ extern char pidfile[];
 extern struct task_list *boosting;
 extern struct task_list *watching;
 extern struct task_list *updating;
+extern struct statistics stats;
 
 /*
  * inline functions
@@ -224,7 +253,7 @@ void timestamp(struct timespec *t);
 
 
 long get_long_from_str(char *start);
-void update_stats(struct timespec *start, struct timespec *parse,
+void update_times(struct timespec *start, struct timespec *parse,
 		  struct timespec *apply, struct timespec *check,
 		  struct timespec *boost);
 void show_stats(void);
