@@ -7,7 +7,7 @@ OPT	:=	-O3
 DEF	:=	-DVERSION=\"$(VERSION)\"
 CFLAGS	:=	-Wall $(OPT) $(DEF) -g
 LDFLAGS	:=	-ggdb
-LIBS	:=	 -lpthread
+LIBS	:=	 -lpthread -lrt
 
 SRC	:=	$(wildcard src/*.c)
 HDR	:=	$(wildcard src/*.h)

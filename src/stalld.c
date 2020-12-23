@@ -111,6 +111,7 @@ struct task_list *updating;   /* threads from /proc/sched_debug */
 /*
  * run statistics
  */
+boolean config_running_stats = false;
 struct statistics stats;
 
 /*
@@ -503,6 +504,9 @@ int main(int argc, char **argv)
 	if (!config_foreground)
 		deamonize();
 
+	if (config_running_stats)
+		rstat_setup();
+
 	write_pidfile();
 
 	/*
@@ -563,13 +567,4 @@ int main(int argc, char **argv)
 		closelog();
 
 	exit(0);
-}
-
-
-void show_stats(void) {
-	info(2,"max parse: %lu us, ", stats.max_parse_time);
-	info(2,"max apply: %lu us, ", stats.max_apply_time);
-	info(2,"max stall: %lu us, ", stats.max_stall_check);
-	info(2,"max boost: %lu us, ", stats.max_boost_check);
-	info(2,"max loop: %lu us\n", stats.max_loop_time);
 }

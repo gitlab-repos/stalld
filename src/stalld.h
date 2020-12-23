@@ -141,11 +141,13 @@ extern long config_boost_duration;
 extern long config_aggressive;
 extern int config_monitor_all_cpus;
 extern char *config_monitored_cpus;
+extern boolean config_running_stats;
 extern char pidfile[];
 extern struct task_list *boosting;
 extern struct task_list *watching;
 extern struct task_list *updating;
 extern struct statistics stats;
+extern const char version[];
 
 /*
  * inline functions
@@ -256,7 +258,6 @@ long get_long_from_str(char *start);
 void update_times(struct timespec *start, struct timespec *parse,
 		  struct timespec *apply, struct timespec *check,
 		  struct timespec *boost);
-void show_stats(void);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);
@@ -289,5 +290,10 @@ void check_task(struct task_info *task);
 ulong num_tasks_in_lists(struct task_list *list);
 boolean task_exists(struct task_info *task);
 struct task_info *find_soonest_boost(void);
+
+// stats.c
+void rstat_setup(void);
+void show_summary(void);
+void show_stats(void);
 
 #endif /* __STALLD_H__ */

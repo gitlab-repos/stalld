@@ -449,6 +449,7 @@ static void print_usage(void)
 		"          -t/--starving_threshold: how long [s] the starving task will wait before being boosted",
 		"	misc:",
 		"          --pidfile: write daemon pid to specified file",
+		"          -R/--running_stats: print statistics to shared memory segment",
 		"          -h/--help: print this menu",
 		NULL,
 	};
@@ -547,13 +548,14 @@ int parse_args(int argc, char **argv)
 			{"boost_duration",	required_argument, 0, 'd'},
 			{"starving_threshold",	required_argument, 0, 't'},
 			{"pidfile",             required_argument, 0, 'P'},
+			{"running_stats", 	no_argument, 	   0, 'R'},
 			{0, 0, 0, 0}
 		};
 
 		/* getopt_long stores the option index here. */
 		int option_index = 0;
 
-		c = getopt_long(argc, argv, "lv::kfhsp:r:d:t:c:",
+		c = getopt_long(argc, argv, "lv::kfhsp:r:d:t:c:R",
 				 long_options, &option_index);
 
 		/* Detect the end of the options. */
@@ -625,6 +627,9 @@ int parse_args(int argc, char **argv)
 			break;
 		case 'P':
 			strncpy(pidfile, optarg, sizeof(pidfile)-1);
+			break;
+		case 'R':
+			config_running_stats = true;
 			break;
 		case '?':
 			usage("Invalid option");
