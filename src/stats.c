@@ -180,7 +180,7 @@ rstat_err:
 	return;
 }
 
-void show_stats(void)
+static void show_stats(void)
 {
 	int fd = rstat_fd;
 	int retval;
@@ -194,11 +194,11 @@ void show_stats(void)
 		}
 		dprintf(fd, "-----\n");
 		dprintf(fd, "stalld version %s started at %s", version, ctime(&stats.start));
-		dprintf(fd, "Watching: %lu\n", stats.watching);
-		dprintf(fd, "Boosting: %lu\n", stats.boosting);
-		dprintf(fd, "Total Boosted: %lu\n", stats.total_boosts);
-		dprintf(fd, "Max Loop Time: %lu us\n", stats.max_loop_time);
-		dprintf(fd, "Current Loop Time: %lu us\n", stats.cur_loop_time);
+		dprintf(fd, "Watching:          %7lu\n", stats.watching);
+		dprintf(fd, "Boosting:          %7lu\n", stats.boosting);
+		dprintf(fd, "Total Boosted:     %7lu\n", stats.total_boosts);
+		dprintf(fd, "Current Loop Time: %7lu us\n", stats.cur_loop_time);
+		dprintf(fd, "Max Loop Time:     %7lu us\n", stats.max_loop_time);
 	}
 	else {
 		info(2,"max parse: %lu us, ", stats.max_parse_time);
@@ -210,7 +210,7 @@ void show_stats(void)
 }
 
 #define REPORT_INTERVAL 5
-void show_summary(void)
+static void show_summary(void)
 {
 	static int interval = 1;
 	struct task_info *t;
@@ -284,3 +284,10 @@ void update_times(struct timespec *start, struct timespec *parse,
 	info(3, "\n");
 }
 
+void process_stats(void)
+{
+	stats.watching = num_tasks_in_lists(watching);
+	stats.boosting = num_tasks_in_lists(boosting);
+	
+	show_summary();
+}

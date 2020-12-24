@@ -148,6 +148,11 @@ extern struct task_list *watching;
 extern struct task_list *updating;
 extern struct statistics stats;
 extern const char version[];
+extern struct timespec start_time;
+extern struct timespec parsing_time;
+extern struct timespec apply_time;
+extern struct timespec check_time;
+extern struct timespec boost_time;
 
 /*
  * inline functions
@@ -255,9 +260,6 @@ void timestamp(struct timespec *t);
 
 
 long get_long_from_str(char *start);
-void update_times(struct timespec *start, struct timespec *parse,
-		  struct timespec *apply, struct timespec *check,
-		  struct timespec *boost);
 int turn_off_rt_throttling(void);
 int setup_signal_handling(void);
 void deamonize(void);
@@ -293,7 +295,8 @@ struct task_info *find_soonest_boost(void);
 
 // stats.c
 void rstat_setup(void);
-void show_summary(void);
-void show_stats(void);
-
+void update_times(struct timespec *start, struct timespec *parse,
+		  struct timespec *apply, struct timespec *check,
+		  struct timespec *boost);
+void process_stats(void);
 #endif /* __STALLD_H__ */

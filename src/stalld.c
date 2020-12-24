@@ -117,11 +117,11 @@ struct statistics stats;
 /*
  * timestamps for tracking how long processing takes
  */
-static struct timespec start_time;
-static struct timespec parsing_time;
-static struct timespec apply_time;
-static struct timespec check_time;
-static struct timespec boost_time;
+struct timespec start_time;
+struct timespec parsing_time;
+struct timespec apply_time;
+struct timespec check_time;
+struct timespec boost_time;
 
 /*
  * check the boosting list for threads that have
@@ -518,6 +518,7 @@ int main(int argc, char **argv)
 	 * log a message that we're up and running
 	 */
 	log_msg("version %s starting\n", version);
+	stats.start = time(NULL);
 
 	/*
 	 * work loop
@@ -554,8 +555,7 @@ int main(int argc, char **argv)
 		timestamp(&boost_time);
 
 		update_times(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
-
-		show_summary();
+		process_stats();
 
 		/*
 		 * yield for the next period
