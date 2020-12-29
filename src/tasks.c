@@ -467,6 +467,8 @@ void deboost_task(struct task_list *boost_list)
 	log_msg ("task %s(pid:%d) completed boost on cpu%d, restoring policy\n",
 		 task->comm, task->pid, boost_list->cpu);
 
+	stats.total_boosts++;
+
 	if (task_exists(task)) {
 		retval = sched_setattr(task->pid, &task->attr, 0);
 		if (retval < 0)
