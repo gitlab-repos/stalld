@@ -1,25 +1,28 @@
 # stalld
 
-The stalld program (which stands for 'stall daemon') is a mechanism to
-prevent the *starvation* of operating system threads in a Linux
-system. The premise is to start up on a *housekeeping* cpu (one that
-is not used for real-application purposes) and to periodically monitor
-the state of each thread in the system, looking for a thread that has
-been on a run queue (i.e. ready to run) for a specifed length of time
-without being run. This condition is usually hit when the thread is on
-the same cpu as a high-priority cpu-intensive task and therefore is
-being given no opportunity to run. 
-
-When a thread is judged to be starving, stalld changes that thread to
-use the SCHED_DEADLINE policy and gives the thread a small slice of
-time for that cpu (specified on the command line). The thread then
-runs and when that timeslice is used, the thread is then returned to
-its original scheduling policy and stalld then continues to monitor
-thread states. 
-
 This is the README.md for version 2 of stalld, which has been
 rewritten to be singly threaded and to run as a SCHED_DEADLINE
 program. 
+
+The **stalld** program (which stands for 'stall daemon') is a
+mechanism to prevent the *starvation* or *stall* of tasks in a Linux
+system.
+
+The premise is to start stalld on a *housekeeping* cpu (one that is
+not used for application purposes) and to periodically monitor the
+state of each thread in the system, looking for a thread that has been
+on a run queue (i.e. ready to run) for a specifed length of time
+without being run. This condition is usually hit when the thread is on
+the same cpu as a high-priority cpu-intensive task and therefore is
+being given no opportunity to run.
+
+When a thread is judged to be starving, stalld changes that thread to
+use the SCHED_DEADLINE policy and allows the thread to run for some
+*periods*, giving the thread a small slice of the cputime for each
+period. When the thread has completed running for it's allowed period
+its original policy is restored. The stalld daemon will only boost
+one thread per cpu, so if multiple threads are starved on a cpu they
+will be boosted serially. 
 
 ## Command Line Options
 
