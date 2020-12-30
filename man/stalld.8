@@ -3,26 +3,47 @@
 stalld \- detect starving threads and boost them
 .SH SYNOPSIS
 .B stalld
-[ -l ] [ -v ] [ -k ] [ -s ] [ -f ] [ -h ]
+[ -l ] [ -v ] [ -k ] [ -s ] [ -f ] [ -h ] [-R]
 [ -c cpu-list]
 [ -p time-in-ns ]
 [ -r time-in-ns ]
 [ -d time-in-sec ]
 [ -t time-in-sec ]
 .br
-
 .SH DESCRIPTION
-.I stalld
-is a system daemon that monitors thread for the starvation
+.BR stalld
+is a system daemon that monitors running threads for the starvation
 condition.
-.IR Starvation
+.BR Starvation
 occurs when a thread sits on a cpu run-queue for longer
-than the starvation-threshold, meaning the thread has not
-been allowed to run for threshold seconds. The thread is
-boosted using the SCHED_DEADLINE policy and given a time
-period to run. Once it uses this boost period, the thread
+than the
+.BR starving_threshold,
+meaning the thread has not
+been allowed to run for
+.BR boost_duration
+seconds. The thread is boosted using the SCHED_DEADLINE policy and
+given a time period to run. Once it uses this boost period, the thread
 is returned to its original scheduling policy.
-
+.SH BOOST DETAILS
+By default, the
+.BR starving_threshold
+(-t option) is 60 seconds. The SCHED_DEADLINE parameters are a
+.BR boost_period
+(-p option) of 1 second and a
+.BR boost_runtime
+(-r option) of 20000 nanoseconds (or 20 microseconds).
+When stalld boosts a thread, that thread runs as a deadline
+task for the
+.BR boost_duration
+(-d option)
+which defaults for 3 seconds. This means that in the default config
+stalld will decide that a thread has stalled/starved when it stays
+on a run-queue for over 60 seconds. It will then boost the thread
+as a SCHED_DEADLINE task with a period of 1 second and a runtime of
+20 microseconds, for a total time of 3 seconds, meaning that each
+second during the boost period the boosted thread will get 20us of
+cpu time to execute. Once the boost period has expired, stalld will
+return the thread to its original scheduling policy. 
 .SH OPTIONS
 .TP
 .B \-t|\-\-starving_threshold
@@ -38,11 +59,8 @@ SCHED_DEADLINE runtime in nanoseconds for a starving thread
 .B [20000 ns]
 .TP
 .B \-d|\-\-boost_duration
-duration in seconds the starving thread will run
+duration in seconds the starving thread will run as a SCHED_DEADLINE task
 .B [ 3 s]
-.TP
-.B \-F|\-\-force_fifo
-force using SCHED_FIFO for boosting
 .TP
 .B \-l|\-\-log_only
 only log information, do no boosting
@@ -68,10 +86,9 @@ run in the foreground
 write dameon pid to specified file
 .B [none]
 .TP
-.B \-A|\-\-aggressive_mode
-dispatch one thread per cpu run-queue, even if thre are no starving
-threads (uses more power).
-.B [false]
+.B \-R|\-\-running_stats
+Periodically write run statistics into a shared memory segment. The
+segment will be in /dev/shm/stalld<pid>.
 .TP
 .B \-h|\-\-help
 print options
@@ -88,6 +105,9 @@ systemd unit file
 stalld executable
 .SH BUGS
 none
-.SH AUTHOR
+.SH AUTHORS
 Daniel Bristot de Oliveira (bristot@redhat.com)
+.br
 Juri Lelli (juri.lelli@redhat.com)
+.br
+Clark Williams (williams@redhat.com)

@@ -26,7 +26,7 @@ will be boosted serially.
 
 ## Command Line Options
 
-`Usage: stalld [-l] [-v] [-k] [-s] [-f] [-h]
+`Usage: stalld [-l] [-v] [-k] [-s] [-f] [-h] [-R]
           [-c cpu-list]
           [-p time in ns] [-r time in ns]
           [-d time in seconds] [-t time in seconds]`
@@ -36,6 +36,7 @@ will be boosted serially.
 - -v/--verbose: print info to the std output [false]
 - -k/--log_kmsg: print log to the kernel buffer [false]
 - -s/--log_syslog: print log to syslog [true]
+- -R/--running_stats: periodically write status to shared memory [false]
 
 ### Startup options
 - -c/--cpu: list of cpus to monitor for stalled threads [all cpus]
