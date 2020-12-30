@@ -328,13 +328,13 @@ void apply_updates(int num_updates)
 	 */
 	for (cpu = 0; cpu < config_nr_cpus; cpu++) {
 
-		update = &updating[cpu];
-		check_list(update);
-
 		if (should_monitor(cpu) == false) {
-			free_task_list(update);
+			free_task_list(&updating[cpu]);
 			continue;
 		}
+
+		update = &updating[cpu];
+		check_list(update);
 
 		watch = &watching[cpu];
 		check_list(watch);
@@ -367,6 +367,7 @@ void apply_updates(int num_updates)
 		 */
 		if (list_has_tasks(watch)) {
 			struct task_info *tw = get_list_head(watch);
+			struct task_info *next = tw->next;
 			int pid;
 			do {
 				pid = tw->pid;
@@ -376,15 +377,12 @@ void apply_updates(int num_updates)
 				 * it must have run, so remove it from the watch list
 				 */
 				if (find_pid(update, pid) == NULL) {
-					struct task_info *next = tw->next;
 					struct task_info *tmp = remove_pid_from_list(watch, pid);
 					info(2, "apply_updates: removed task %s from watching[%d] (no update)\n",
 					     tmp->comm, cpu);
 					free_task(tmp);
-					tw = list_is_empty(watch) ? NULL : next;
 				}
-				else
-					tw = tw->next;
+				tw = list_is_empty(watch) ? NULL : next;
 			} while (tw && tw != get_list_head(watch));
 		}
 
@@ -415,10 +413,9 @@ void check_for_stall(int num_updates)
 
 		if (should_monitor(cpu) == false)
 			continue;
-
-		watch = &watching[cpu];
-		if (list_has_tasks(watch) == false)
+		if (list_has_tasks(&watching[cpu]) == false)
 			continue;
+		watch = &watching[cpu];
 		tw = get_list_head(watch);
 		do {
 			/* 
@@ -438,6 +435,11 @@ void check_for_stall(int num_updates)
 				tw = next;
 				continue;
 			}
+			/*
+			 * if this task has passed the stall threshold, move it
+			 * to the boost list. If it's the only one on the list
+			 * then go ahead and boost it.
+			 */
 			if (task_is_stalled(tw)) {
 				struct task_list *boost = &boosting[cpu];
 				struct task_info *tmp = tw;
