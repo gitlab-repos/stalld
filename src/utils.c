@@ -64,6 +64,11 @@ static void set_sig_handler()
 		      strerror(errno));
 		exit(errno);
 	}
+	if (sigaction(SIGTERM, &action, NULL) == -1) {
+		warn("error setting SIGINT handler: %s\n",
+		      strerror(errno));
+		exit(errno);
+	}
 }
 
 int setup_signal_handling(void)
