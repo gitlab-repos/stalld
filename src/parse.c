@@ -1,3 +1,11 @@
+/*
+ * Routines to parse the output of /proc/sched_debug 
+ *
+ * SPDX-License-Identifier: GPL-2.0
+ *
+ * Copyright (C) 2020 Red Hat Inc, Clark Williams <williams@redhat.com>
+ *
+ */
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>
@@ -56,6 +64,8 @@ void init_parser_buffers(void)
  */
 static inline char *skipchars(char *str)
 {
+	if (str == NULL)
+		return NULL;
 	while (*str && !isspace(*str))
 		str++;
 	return str;
@@ -66,6 +76,8 @@ static inline char *skipchars(char *str)
  */
 static inline char *skipspaces(char *str)
 {
+	if (str == NULL)
+		return NULL;
 	while (*str && isspace(*str))
 		str++;
 	return str;
@@ -76,8 +88,12 @@ static inline char *skipspaces(char *str)
  */
 static inline char *nextline(char *str)
 {
-	char *ptr = strchr(str, '\n');
-	return ptr ? ptr+1 : NULL;
+	if (str == NULL)
+		return NULL;
+	// skip until we hit a null or newline
+	while(*str && *str != '\n')
+		str++;
+	return str;
 }
 
 /*
@@ -134,7 +150,7 @@ static int read_sched_debug(void)
 
 	} while (retval > 0);
 	/* 
-	 * make sure the buffer is null terminated
+	 * IMPORTANT: make sure the buffer is null terminated
 	 */
 	sched_debug_buffer[position-1] = '\0';
 
@@ -194,11 +210,20 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	char *end;
 	int comm_size;
 	
+	if (start == NULL) {
+		warn("parse_new_task: called with null buffer pointer\n");
+		return NULL;
+	}
+
+	/*
+	 * skip past leading spaces
+	 */
 	start = skipspaces(start);
 	if (*start == '\0') {
 		*t = NULL;
 		return NULL;
 	}
+
 	/*
 	 * if this isn't a runnable task, skip to the
 	 * end of the line and return NULL as task
@@ -257,8 +282,10 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 		start = skipchars(start);
 		start = skipspaces(start);
 	}
-	if (*start == '\0') {
-		warn("malformed task with whitespace in name!\n");
+	if (*start == '\0' || *start == '\n') {
+		warn("malformed task with whitespace in name! (%s)\n", buffer);
+		free_task(task);
+		*t = NULL;
 		return start+1;
 	}
 
@@ -375,6 +402,11 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 	int comm_size;
 	char *end;
 
+	if (start == NULL) {
+		warn("parse_old_task: called with null buffer pointer\n");
+		return NULL;
+	}
+
 	/*
 	 * pick up the comm field
 	 */
@@ -455,6 +487,8 @@ static char *parse_old_task(char *buffer, struct task_info **t)
 /*
  * loop through task block in debug info
  * looking for runnable-but-not-running tasks
+ * At this point buffer points to a null-terminated
+ * string that represents the tasks on a particular cpu
  */
 static int parse_tasks(int cpu, char *buffer)
 {
