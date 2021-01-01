@@ -1,3 +1,11 @@
+/*
+ * Routines for manipulating task information and lists of tasks
+ *
+ * SPDX-License-Identifier: GPL-2.0
+ *
+ * Copyright (C) 2020 Red Hat Inc, Clark Williams <williams@redhat.com>
+ *
+ */
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>

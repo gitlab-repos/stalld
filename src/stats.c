@@ -1,3 +1,12 @@
+/*
+ * Routines for maintaining stats about stalld actions and
+ * maintaining shared memory segment for accessing stats
+ *
+ * SPDX-License-Identifier: GPL-2.0
+ *
+ * Copyright (C) 2020 Red Hat Inc, Clark Williams <williams@redhat.com>
+ *
+ */
 #define _GNU_SOURCE
 #include <ctype.h>
 #include <errno.h>
