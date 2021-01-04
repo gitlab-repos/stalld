@@ -647,7 +647,7 @@ int parse_args(int argc, char **argv)
 	if (config_dl_period < config_dl_runtime)
 		usage("runtime is longer than the period");
 
-	if (config_dl_period > (config_boost_duration * NS_PER_SEC))
+	if (config_dl_period > (config_boost_duration * NSEC_PER_SEC))
 		usage("the period is longer than the boost_duration: the boosted task might not be able to run");
 
 	if (config_boost_duration > config_starving_threshold)

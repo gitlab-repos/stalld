@@ -158,14 +158,10 @@ extern struct timespec boost_time;
  * inline functions
  */
 
-#define NS_PER_SEC 1000000000
-#define US_PER_SEC 1000000
-#define MS_PER_SEC 1000
-
 static inline void normalize_timespec(struct timespec *ts)
 {
-        while (ts->tv_nsec >= NS_PER_SEC) {
-                ts->tv_nsec -= NS_PER_SEC;
+        while (ts->tv_nsec >= NSEC_PER_SEC) {
+                ts->tv_nsec -= NSEC_PER_SEC;
                 ts->tv_sec++;
         }
 }

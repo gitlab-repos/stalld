@@ -57,9 +57,9 @@ int config_foreground = 0;
 /*
  * stalld sched_deadline parameters
  */
-unsigned long config_stalld_period = 	NS_PER_SEC; /* one second */
-unsigned long config_stalld_duration =	NS_PER_SEC; /* same as period */
-unsigned long config_stalld_runtime =	NS_PER_SEC / 10; /* 1/10 second */
+unsigned long config_stalld_period = 	NSEC_PER_SEC; /* one second */
+unsigned long config_stalld_duration =	NSEC_PER_SEC; /* same as period */
+unsigned long config_stalld_runtime =	NSEC_PER_SEC / 10; /* 1/10 second */
 
 /*
  * boost parameters (time in nanoseconds).
