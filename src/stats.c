@@ -257,35 +257,35 @@ void update_times(struct timespec *start, struct timespec *parse,
 {
 	if (start != NULL && parse != NULL) {
 		ulong n = ns2us(subts(start, parse));
-		info(3, "parsing: %lu us; ", n);
+		info(4, "Loop Times:  parsing: %lu us; ", n);
 		stats.cur_parse_time = n;
 		if (n > stats.max_parse_time)
 			stats.max_parse_time = n;
 	}
 	if (parse != NULL && apply != NULL) {
 		ulong n = ns2us(subts(parse, apply));
-		info(3, "applying: %lu us; ", n);
+		info(4, "applying: %lu us; ", n);
 		stats.cur_apply_time = n;
 		if (n > stats.max_apply_time)
 			stats.max_apply_time = n;
 	}
 	if (apply != NULL && check != NULL) {
 		ulong n = ns2us(subts(parse, check));
-		info(3, "stall check: %lu us; ", n);
+		info(4, "stall check: %lu us; ", n);
 		stats.cur_stall_check = n;
 		if (n > stats.max_stall_check)
 			stats.max_stall_check = n;
 	}
 	if (check != NULL && boost != NULL) {
 		ulong n = ns2us(subts(check, boost));
-		info(3, "boosting: %lu us; ", n);
+		info(4, "boosting: %lu us; ", n);
 		stats.cur_boost_check = n;
 		if (n > stats.max_boost_check)
 			stats.max_boost_check = n;
 	}
 	if (start != NULL && boost != NULL) {
 		ulong n = ns2us(subts(start, boost));
-		info(3, "total: %lu us", n);
+		info(4, "total: %lu us", n);
 		stats.cur_loop_time = n;
 		if (n > stats.max_loop_time)
 			stats.max_loop_time = n;
