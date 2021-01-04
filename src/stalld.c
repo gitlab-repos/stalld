@@ -381,7 +381,7 @@ static void apply_updates(int num_updates)
 			struct task_info *next = tw->next;
 			int pid;
 			int count=0, ntasks = get_list_count(watch);
-			do {
+			for (count = 0; count < ntasks; count++) {
 				pid = tw->pid;
 				/* 
 				 * if this task from the watch list does
@@ -396,8 +396,7 @@ static void apply_updates(int num_updates)
 				}
 				tw = next;
 				next = tw->next;
-				count++;
-			} while (count < ntasks);
+			}
 		}
 		check_list(watch);
 
