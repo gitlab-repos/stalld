@@ -483,6 +483,8 @@ void deboost_task(struct task_list *boost_list)
 		if (retval < 0)
 			warn("deboost_task: failed to restore policy for pid: %d: %s on cpu%d\n",
 			     task->pid, strerror(errno), boost_list->cpu);
+		info(2, "deboost_task: %s (%d) finished boosting on cpu%d\n",
+		     task->comm, task->pid, boost_list->cpu);
 	}
 	else {
 		info(2, "deboost_task: dead task %s (%d) on boosting[%d]\n",
