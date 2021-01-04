@@ -502,7 +502,7 @@ static int parse_tasks(int cpu, char *buffer)
 	assert(list_has_tasks(update) == false);
 
 	info(3, "parse_tasks: processing cpu%d\n", cpu);
-	while(start < end) {
+	while(start && start < end) {
 		task = NULL;
 		start = parse_taskline(start, &task);
 		if (task) {
