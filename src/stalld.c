@@ -242,6 +242,9 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 	check_list(watch);
 	check_list(update);
 
+	if (list_is_empty(update))
+		return;
+
 	if (update->monitoring == false) {
 		warn("apply_cpu_updates: attempting updates on unmonitored cpu%d\n", update->cpu);
 		free_task_list(update);
@@ -249,8 +252,12 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 	}
 
 	tu = get_list_head(update);
-	if (tu == NULL)
+	if (tu == NULL) {
+		warn("apply_cpu_updates: NULL list head from (suppopsedly) non-empty list for cpu%d\n",
+		     update->cpu);
+		check_list(update);
 		return;
+	}
 
 	cpu = update->cpu;
 	boost = &boosting[cpu];
@@ -261,7 +268,10 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 
 	while(list_has_tasks(update)) {
 		tu = remove_head_from_list(update);
+		if (tu == NULL)
+			die("apply_cpu_updates: NULL task from non-empty update list!\n");
 		check_task(tu);
+		check_list(update);
 
 		/*
 		 * if we have an updated for something that is already
@@ -271,8 +281,8 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 			free_task(tu);
 			continue;
 		}
-
 		tw = find_pid(watch, tu->pid);
+
 		/* 
 		 * if pid is not in the watching list, put it there
 		 */
@@ -295,6 +305,7 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 			     tw->comm, tw->pid, watch->cpu);
 			free_task(tw);
 			free_task(tu);
+			check_list(watch);
 			continue;
 		}
 		info(2, "updated task %s (%d) on watching[%d]\n",
@@ -385,6 +396,7 @@ static void apply_updates(int num_updates)
 				tw = list_is_empty(watch) ? NULL : next;
 			} while (tw && tw != get_list_head(watch));
 		}
+		check_list(watch);
 
 		/*
 		 * we've removed anything from the watch list that doesn't
