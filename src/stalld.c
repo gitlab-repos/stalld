@@ -131,7 +131,7 @@ struct timespec boost_time;
  * If we free a task, check to see if another on the same
  * cpu needs boosting and if so, boost it.
  */
-void check_boost_complete(void)
+static void check_boost_complete(void)
 {
 	int cpu;
 	struct task_list *boost;
@@ -163,7 +163,7 @@ static const char *watchname = "watching";
 static const char *boostname = "boosting";
 static const char *updatename = "updating";
 
-void init_buffers(void)
+static void init_buffers(void)
 {
 	int i;
 	boolean mon;
@@ -205,7 +205,7 @@ void init_buffers(void)
 /*
  * this is use to  wait for the next update period
  */
-void wait_for_next_period (void)
+static void wait_for_next_period (void)
 {
 	sched_yield();
 }
@@ -213,7 +213,7 @@ void wait_for_next_period (void)
 /*
  * set stalld policy to sched_deadline
  */
-void set_work_policy(void)
+static void set_work_policy(void)
 {
 	struct sched_attr attr;
 	int retval;
@@ -315,7 +315,7 @@ static void apply_cpu_updates(struct task_list *watch, struct task_list *update)
 /*
  * update the watching list with the updates
  */		
-void apply_updates(int num_updates)
+static void apply_updates(int num_updates)
 {
 	int cpu;
 	struct task_list *update, *watch;
@@ -399,7 +399,7 @@ void apply_updates(int num_updates)
  * see if any task has crossed the starving threshold
  * and move it to the boost list if so
  */
-void check_for_stall(int num_updates)
+static void check_for_stall(void)
 {
 	int cpu;
 	struct task_info *tw;
@@ -528,12 +528,14 @@ int main(int argc, char **argv)
 	while (running) {
 		/* mark the loop start time */
 		timestamp(&start_time);
+		info(1, "===========> starting update loop\n");
 
 		/* 
 		 * read the contents of /proc/sched_debug
 		 * and create a list of runnable tasks
 		 */
 		nupdates = get_update();
+		info(1, "%d tasks runnable in sched_debug\n", nupdates);
 		timestamp(&parsing_time);
 
 		/*
@@ -546,7 +548,7 @@ int main(int argc, char **argv)
 		 * now check for any stalled threads from the update
 		 * see if any of the threads we are watching need boosting
 		 */
-		check_for_stall(nupdates);
+		check_for_stall();
 		timestamp(&check_time);
 
 		/*
@@ -558,6 +560,8 @@ int main(int argc, char **argv)
 
 		update_times(&start_time, &parsing_time, &apply_time, &check_time, &boost_time);
 		process_stats();
+
+		info(1, "-----------> end update loop\n");
 
 		/*
 		 * yield for the next period
