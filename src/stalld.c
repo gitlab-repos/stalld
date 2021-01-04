@@ -380,7 +380,7 @@ static void apply_updates(int num_updates)
 			struct task_info *tw = get_list_head(watch);
 			struct task_info *next = tw->next;
 			int pid;
-			int count, ntasks = get_list_count(watch);
+			int count=0, ntasks = get_list_count(watch);
 			do {
 				pid = tw->pid;
 				/* 
