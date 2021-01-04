@@ -501,7 +501,6 @@ static int parse_tasks(int cpu, char *buffer)
 
 	assert(list_has_tasks(update) == false);
 
-	info(3, "parse_tasks: processing cpu%d\n", cpu);
 	while(running && start && start < end) {
 		task = NULL;
 		start = parse_taskline(start, &task);
@@ -509,6 +508,8 @@ static int parse_tasks(int cpu, char *buffer)
 			add_task_to_list(update, task);
 			check_list(update);
 			waiting_tasks++;
+			info(3, "task added update[%d]: %s (%d) (ctxsw: %d)\n",
+			     cpu, task->comm, task->pid, task->ctxsw);
 		}
 	}
 	return running ? waiting_tasks : 0;
