@@ -33,6 +33,7 @@
 #define TASK_MARKER	"runnable tasks:"
 #define CPU_MARKER	"cpu#"
 #define HDREND_MARKER	"-\n"
+#define RUNNABLE_TASK	"\n R"
 
 static char *sched_debug_buffer = NULL;
 static int sched_debug_buffer_sz = 0;
@@ -212,6 +213,17 @@ static char *parse_new_task(char *buffer, struct task_info **t)
 	
 	if (start == NULL) {
 		warn("parse_new_task: called with null buffer pointer\n");
+		return NULL;
+	}
+
+	/* 
+	 * because the new format contains status information, we don't have
+	 * to parse all of the listed tasks. Just search for a newline-space-R 
+	 * pattern and parse that. If we don't find one just bail
+	 */
+	start = strstr(start, RUNNABLE_TASK);
+	if (start == NULL) {
+		*t = NULL;
 		return NULL;
 	}
 
