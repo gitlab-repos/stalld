@@ -380,6 +380,7 @@ static void apply_updates(int num_updates)
 			struct task_info *tw = get_list_head(watch);
 			struct task_info *next = tw->next;
 			int pid;
+			int count, ntasks = get_list_count(watch);
 			do {
 				pid = tw->pid;
 				/* 
@@ -393,8 +394,10 @@ static void apply_updates(int num_updates)
 					     tmp->comm, cpu);
 					free_task(tmp);
 				}
-				tw = list_is_empty(watch) ? NULL : next;
-			} while (tw && tw != get_list_head(watch));
+				tw = next;
+				next = tw->next;
+				count++;
+			} while (count < ntasks);
 		}
 		check_list(watch);
 
