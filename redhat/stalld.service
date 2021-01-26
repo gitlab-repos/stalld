@@ -5,9 +5,7 @@ Description=Stall Monitor
 # Type=simple
 Type=forking
 EnvironmentFile=/etc/sysconfig/stalld
-ExecStartPre=/usr/bin/throttlectl off
-ExecStart=/usr/bin/stalld --systemd $CLIST $AGGR $BP $BR $BD $THRESH $LOGGING $FG $PF
-ExecStopPost=/usr/bin/throttlectl on
+ExecStart=/usr/bin/stalld $CLIST $AGGR $BP $BR $BD $THRESH $LOGGING $FG $PF
 
 [Install]
 WantedBy=multi-user.target
