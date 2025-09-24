@@ -1,15 +1,32 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Makefile for test01 - a test for monitoring thread starvation
+# Makefile for stalld tests
 #
 CC	:= gcc
 CFLAGS	:= -g -Wall -pthread
 LIBS	:= -lpthread
 
-all:  test01
+TEST_BINARIES = test01
+TEST_SCRIPTS = test_backend_opts.sh test_logging_opts.sh test_monitoring_opts.sh run_all_tests.sh
 
-test01:  test01.c
+all: $(TEST_BINARIES)
+
+test01: test01.c
 	$(CC) $(CFLAGS) -o test01 test01.c $(LIBS)
 
+scripts: $(TEST_SCRIPTS)
+	@for script in $(TEST_SCRIPTS); do \
+		if [ -f $$script ]; then \
+			chmod +x $$script; \
+			echo "Made $$script executable"; \
+		fi; \
+	done
+
+check: scripts
+	@echo "Running stalld command line argument tests..."
+	@./run_all_tests.sh
+
 clean:
-	@rm -f *.o *~ test01
+	@rm -f *.o *~ $(TEST_BINARIES)
+
+.PHONY: all scripts check check-backend check-logging check-monitoring test clean
