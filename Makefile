@@ -135,7 +135,7 @@ ifeq ($(ARCH),s390x)
 CLANGARCH=-D__s390x__
 endif
 
-.PHONY:	all tests
+.PHONY:	all tests check
 
 all:	stalld tests
 
@@ -177,6 +177,10 @@ static: $(OBJ)
 
 tests:
 	make -C tests VERSION=$(VERSION) CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)"
+
+check: stalld tests
+	@echo "Running stalld command line argument tests..."
+	@make -C tests check
 
 .PHONY: install
 install: stalld
